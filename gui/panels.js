@@ -1,0 +1,193 @@
+// The panels around the canvas: image number in the top bar, the open image's panel, the image table, tooltips.
+import { $, S, STATUS } from "./state.js";
+import { open } from "./api.js";
+import { fit, render, zoomTo } from "./canvas.js";
+import { restore } from "./edit.js";
+
+const TIPS = {
+  name: "Image file name without its extension. The open image's file type and size are in the panel above.",
+  doubt: "How much the image still needs a look, 0-100, from the model's least sure unchecked box. 100 = no boxes.",
+  status: "Status of the image. New: nobody changed it yet. Editing: someone changed a box. Done: marked complete.",
+};
+const COUNTS = {  // box review state -> name on the image panel, and what it means
+  auto: ["Unchecked", "Boxes that nobody has looked at yet."],
+  edited: ["Adjusted", "Boxes a person modified."],
+  accepted: ["Approved", "Boxes a person confirmed (E per box / Complete for the image)."],
+  rejected: ["Removed", "Boxes a person marked wrong."],
+};
+const stem = name => name.replace(/\.[^.]+$/, "");
+const STATUS_ORDER = { new: 0, editing: 1, done: 2 };
+const SORT_KEYS = {  // table column -> the value it sorts by
+  name: q => q.name, boxes: q => q.boxes, doubt: q => q.doubt, status: q => STATUS_ORDER[q.state],
+};
+
+export function renderPlayer() {
+  // Image number and slider in the top bar.
+  const n = S.queue.length, i = S.queue.findIndex(q => q.id === S.rec.id) + 1;
+  $("slider").max = n; $("slider").value = i;
+  if (document.activeElement !== $("frame")) $("frame").value = i;
+  $("fname").textContent = `${i} / ${n}`;
+}
+
+export function shownImages() {
+  // The image list after the All / Todo / Done filter and the search text, sorted by the clicked column if any.
+  const text = S.search.toLowerCase();
+  const keep = q => S.filter === "all" || (S.filter === "done") === (q.status === "done");
+  const rows = S.queue.filter(q => keep(q) && q.name.toLowerCase().includes(text));
+  if (!S.sort) return rows;
+  const key = SORT_KEYS[S.sort.col], dir = S.sort.dir;
+  return rows.sort((p, q) => (key(p) > key(q) ? 1 : key(p) < key(q) ? -1 : 0) * dir);
+}
+
+function nextSort(col) {
+  // Clicking a column: sort by it, then the other way, then back to the doubt order.
+  if (!S.sort || S.sort.col !== col) return { col, dir: col === "doubt" ? -1 : 1 };
+  return S.sort.dir === (col === "doubt" ? -1 : 1) ? { col, dir: -S.sort.dir } : null;
+}
+
+function header(col, label, tip) {
+  // A sortable column header, with its tooltip and an arrow when sorted by it.
+  const arrow = S.sort && S.sort.col === col ? (S.sort.dir > 0 ? " &#9650;" : " &#9660;") : "";
+  return `<th data-sort="${col}" ${tip ? `data-tip="${tip}"` : ""}>${label}${tip ? " &#9432;" : ""}${arrow}</th>`;
+}
+
+export function renderImages() {
+  // The filter buttons with their counts, and the image table: name, boxes, doubt 0-100, status.
+  const todo = S.queue.filter(q => q.status !== "done").length, n = { all: S.queue.length, todo, done: S.queue.length - todo };
+  $("filters").innerHTML = ["all", "todo", "done"].map(f =>
+    `<button class="${S.filter === f ? "on" : ""}" data-f="${f}">${f[0].toUpperCase() + f.slice(1)} <span>${n[f]}</span></button>`).join("");
+  $("images").innerHTML = `<table><thead><tr>${header("name", "Name", TIPS.name)}${header("boxes", "Boxes")}
+      ${header("doubt", "Doubt", TIPS.doubt)}${header("status", "Status", TIPS.status)}</tr></thead><tbody>` +
+    shownImages().map(q => `<tr class="img ${S.rec && q.id === S.rec.id ? "cur" : ""}" data-id="${q.id}">
+       <td>${stem(q.name)}</td><td>${q.boxes}</td><td>${doubtCell(q.doubt)}</td>
+       <td><span class="state ${q.state}">${q.state}</span></td></tr>`).join("") +
+    `</tbody></table>`;
+}
+
+function doubtCell(d) {
+  // Doubt as 0-100 in a bar: red high, amber middle, grey low; "-" when nothing is left to check.
+  if (d <= 0) return `<span class="muted">-</span>`;
+  const v = Math.round(d * 100), c = v >= 70 ? "#ff4d4f" : v >= 30 ? "#faad14" : "#d9d9d9";
+  return `<span class="meter"><i style="width:${v}%;background:${c}"></i><b>${v}</b></span>`;
+}
+
+export function renderProject() {
+  // The project's name in the top bar, and its menu: images, formats, sizes, where its images and work live.
+  const p = S.cfg.project, uniq = xs => [...new Set(xs)].join(", ");
+  const done = S.queue.filter(q => q.status === "done").length;
+  $("projectName").textContent = p.name;
+  const rows = [
+    ["Images", `${S.queue.length} (${done} done)`],
+    ["Formats", uniq(S.queue.map(q => q.name.split(".").pop().toUpperCase()))],
+    ["Sizes", uniq(S.queue.map(q => `${q.width} × ${q.height}`))],
+    ["Classes", S.cfg.classes.join(", ")],
+    ["Images folder", p.images],
+    ["Work folder", p.work],
+    ["Edited by", uniq(S.queue.flatMap(q => q.editors).sort()) || "nobody yet"],
+    ["You", S.cfg.user],
+  ];
+  $("projectCard").innerHTML = `<h2>${p.name}</h2><table>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>`;
+}
+
+export const projectOpen = () => $("projectMenu").classList.contains("on");
+export const closeProject = () => $("projectMenu").classList.remove("on");
+
+export function renderCurrent() {
+  // The open image: name, status, its boxes counted by review state (click one for the list), doubt, history.
+  const r = S.rec, q = S.queue.find(x => x.id === r.id) || {}, count = st => r.annotations.filter(a => a.status === st).length;
+  const name = r.path.split("/").pop();
+  $("current").innerHTML = `
+    <div class="title"><span class="link" id="findRow">${stem(name)}</span><span class="grow"></span>
+      <span class="state ${q.state}" data-tip="${TIPS.status}">${q.state || ""}</span></div>
+    <div class="counts">${Object.entries(COUNTS).map(([st, [label, tip]]) =>
+      `<div class="count ${S.list === st ? "on" : ""}" data-st="${st}" data-tip="${tip}">
+         <b style="color:${STATUS[st]}">${count(st)}</b><span>${label}</span></div>`).join("")}</div>
+    ${S.list ? boxList(S.list) : ""}
+    <div class="meta"><span data-tip="${TIPS.doubt}">Doubt ${q.doubt > 0 ? doubtCell(q.doubt) : "<b>none left to check</b>"}</span>
+      ${r.history.length ? `<a class="link" id="historyToggle">History (${r.history.length}) ${S.history ? "&#9652;" : "&#9662;"}</a>` : ""}</div>
+    ${S.history ? historyList(r.history) : ""}`;
+}
+
+function historyList(history) {
+  // Who worked on the image and when, newest first: one line per person per day.
+  const day = d => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return `<div class="boxlist">${[...history].reverse().map(h => `<div class="histrow">
+      <span>${h.by}</span><span class="muted">${day(h.day)}</span>
+      <span>${h.boxes} box${h.boxes === 1 ? "" : "es"}${h.completed ? ", completed" : ""}</span></div>`).join("")}</div>`;
+}
+
+function boxList(status) {
+  // The open image's boxes in one review state: click a row to zoom to it; removed boxes can be restored.
+  const rows = S.rec.annotations.map((a, i) => [a, i]).filter(([a]) => a.status === status);
+  if (!rows.length) return `<div class="boxlist muted">No ${COUNTS[status][0].toLowerCase()} boxes.</div>`;
+  return `<div class="boxlist">${rows.map(([a, i]) => `<div class="boxrow ${i === S.sel ? "sel" : ""}" data-i="${i}">
+      <span>#${i + 1}</span><span>${a.score < 1 ? a.score.toFixed(2) : ""}</span>
+      <span class="muted">${a.changed_by ? `${a.changed_by}, ${new Date(a.changed_at).toLocaleTimeString()}` : ""}</span>
+      ${status === "rejected" ? `<button class="restore" data-i="${i}">Restore</button>` : ""}</div>`).join("")}</div>`;
+}
+
+function wholeImage() {
+  // No box selected, the whole image in view.
+  S.sel = -1;
+  fit();
+  render();
+}
+
+function findRow() {
+  // Scroll the image table to the open image's row (clearing filters that hide it) and flash it.
+  let row = document.querySelector("#images .img.cur");
+  if (!row) { S.filter = "all"; S.search = ""; $("search").value = ""; renderImages(); row = document.querySelector("#images .img.cur"); }
+  row.scrollIntoView({ block: "center", behavior: "smooth" });
+  row.classList.add("flash");
+  setTimeout(() => row.classList.remove("flash"), 1200);
+}
+
+function toggleList(status) {
+  // Open a counter's box list, or close it and go back to the whole image.
+  S.list = S.list === status ? null : status;
+  if (!S.list) wholeImage();
+  renderCurrent();
+}
+
+function pickRow(i) {
+  // Zoom to a listed box; clicking it again goes back to the whole image.
+  if (S.sel === i) wholeImage();
+  else { S.sel = i; zoomTo(S.rec.annotations[i].shape); render(); }
+  renderCurrent();
+}
+
+function showTip(e) {
+  // The hovered element's data-tip next to the mouse, at once.
+  const el = e.target.closest && e.target.closest("[data-tip]"), tip = $("tip");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.textContent = el.dataset.tip;
+  tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + "px";
+  tip.style.top = Math.min(e.clientY + 16, innerHeight - tip.offsetHeight - 8) + "px";
+}
+
+export function bindPanels() {
+  // Clicks in the panels, the search box and the tooltips.
+  $("current").addEventListener("click", e => {
+    const count = e.target.closest(".count"), btn = e.target.closest(".restore"), row = e.target.closest(".boxrow");
+    if (e.target.closest("#findRow")) findRow();
+    else if (e.target.closest("#historyToggle")) { S.history = !S.history; renderCurrent(); }
+    else if (count) toggleList(count.dataset.st);
+    else if (btn) { restore(+btn.dataset.i); wholeImage(); }
+    else if (row) pickRow(+row.dataset.i);
+  });
+  $("images").addEventListener("click", e => {
+    const th = e.target.closest("th[data-sort]"), r = e.target.closest(".img");
+    if (th) { S.sort = nextSort(th.dataset.sort); renderImages(); }
+    else if (r) open(r.dataset.id);
+  });
+  $("filters").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.filter = b.dataset.f; renderImages(); } });
+  $("search").addEventListener("input", e => { S.search = e.target.value; renderImages(); });
+  $("search").addEventListener("keydown", e => {
+    if (e.key === "Enter") { const q = shownImages()[0]; if (q) open(q.id); e.target.blur(); }
+    if (e.key === "Escape") { e.target.value = S.search = ""; renderImages(); e.target.blur(); }
+  });
+  document.addEventListener("mousemove", showTip);
+  $("projectName").addEventListener("click", () => { renderProject(); $("projectMenu").classList.add("on"); });
+  $("projectMenu").addEventListener("click", e => { if (e.target.id === "projectMenu") closeProject(); });
+}

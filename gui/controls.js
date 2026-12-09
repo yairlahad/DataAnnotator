@@ -1,0 +1,99 @@
+// What keys and buttons do: the actions, and the buttons of the top bar and tool bar.
+import { $, S, keepPrefs } from "./state.js";
+import { open, save } from "./api.js";
+import { fit, render } from "./canvas.js";
+import { complete, nudge, redo, selectNext, setLabel, setStatus, setTool, undo } from "./edit.js";
+import { actionFor, bindPanel, isOpen, openPanel, panelKey, useActions } from "./shortcuts.js";
+import { closeProject, projectOpen } from "./panels.js";
+
+function neighbour(delta) {
+  // Id of the next / previous image in the image table, or undefined at its ends.
+  const rows = [...document.querySelectorAll("#images .img")].map(r => r.dataset.id);
+  return rows[rows.indexOf(S.rec.id) + delta];
+}
+
+function step(delta) {
+  // Open the next / previous image.
+  const id = neighbour(delta);
+  if (id) open(id);
+}
+
+function goto(n) {
+  // Image number n of the list, 1-based.
+  const q = S.queue[Math.min(Math.max(n, 1), S.queue.length) - 1];
+  if (q) open(q.id);
+}
+
+export function showPrefs() {
+  // Tool buttons lit as the view choices are.
+  $("scores").classList.toggle("on", S.showScores);
+  $("hidden").classList.toggle("on", S.showRejected);
+}
+
+function toggle(pref) {
+  // Flip a view choice, keep it in this browser, redraw.
+  S[pref] = !S[pref];
+  keepPrefs();
+  showPrefs();
+  render();
+}
+
+const onSelected = fn => () => { if (S.sel >= 0) fn(); };  // an action on the selected box: nothing when none is
+const act = (group, label, key, run) => ({ group, label, key, run });
+const move = (dir, px, key) => act("Boxes", `Move box ${dir}${px > 1 ? ` ${px} px` : ""}`, key, onSelected(() => nudge(dir, px)));
+
+const ACTIONS = {  // id -> group in the Shortcuts panel, label, default key, what it does
+  prev: act("Images", "Previous image", "d", () => step(-1)),
+  next: act("Images", "Next image", "f", () => step(1)),
+  save: act("Images", "Save", "ctrl+s", () => save()),
+  complete: act("Images", "Complete: approve unchecked boxes, mark image done", "a", complete),
+  draw: act("Boxes", "Draw a new box", "n", () => setTool("draw")),
+  select: act("Boxes", "Select tool", "v", () => setTool("select")),
+  nextBox: act("Boxes", "Zoom to the next box (lowest confidence first)", "tab", selectNext),
+  approve: act("Boxes", "Approve the selected box", "e", onSelected(() => setStatus(S.sel, "accepted"))),
+  remove: act("Boxes", "Remove the selected box", "delete", onSelected(() => { setStatus(S.sel, "rejected"); S.sel = -1; })),
+  undo: act("Boxes", "Undo", "ctrl+z", undo),
+  redo: act("Boxes", "Redo", "ctrl+y", redo),
+  left: move("left", 1, "arrowleft"), right: move("right", 1, "arrowright"),
+  up: move("up", 1, "arrowup"), down: move("down", 1, "arrowdown"),
+  left10: move("left", 10, "shift+arrowleft"), right10: move("right", 10, "shift+arrowright"),
+  up10: move("up", 10, "shift+arrowup"), down10: move("down", 10, "shift+arrowdown"),
+  fit: act("View", "Fit the whole image", "r", () => { fit(); render(); }),
+  scores: act("View", "Show / hide confidence", "c", () => toggle("showScores")),
+  removed: act("View", "Show / hide removed boxes", "h", () => toggle("showRejected")),
+  shortcuts: act("View", "This panel", "?", openPanel),
+};
+
+function onKey(e) {
+  // A key press: to an open menu (Shortcuts, project), else the action bound to it (or 1-9 / Esc).
+  if (isOpen()) { panelKey(e); return; }
+  if (projectOpen()) { if (e.key === "Escape") closeProject(); return; }
+  if (!S.rec || e.target.tagName === "INPUT") return;
+  const id = actionFor(e);
+  if (id) { e.preventDefault(); ACTIONS[id].run(); }
+  else if (/^[1-9]$/.test(e.key) && S.sel >= 0) setLabel(+e.key);
+  else if (e.key === "Escape") { setTool("select"); S.drag = null; render(); }
+}
+
+export function bindControls() {
+  // Keys and buttons; a clicked button drops focus so Enter / Space go to the shortcuts, not to it.
+  useActions(ACTIONS);
+  bindPanel();
+  window.addEventListener("keydown", onKey);
+  document.addEventListener("mouseup", e => { const b = e.target.closest("button"); if (b) b.blur(); });
+  document.querySelectorAll(".tool[data-tool]").forEach(b => b.addEventListener("click", () => setTool(b.dataset.tool)));
+  $("fit").onclick = ACTIONS.fit.run;
+  $("hidden").onclick = ACTIONS.removed.run;
+  $("scores").onclick = ACTIONS.scores.run;
+  $("undo").onclick = undo;
+  $("redo").onclick = redo;
+  $("save").onclick = () => save();
+  $("complete").onclick = complete;
+  $("help").onclick = openPanel;
+  $("prev").onclick = () => step(-1);
+  $("next").onclick = () => step(1);
+  $("first").onclick = () => goto(1);
+  $("last").onclick = () => goto(S.queue.length);
+  $("slider").oninput = e => goto(+e.target.value);
+  $("frame").onchange = e => goto(+e.target.value);
+}

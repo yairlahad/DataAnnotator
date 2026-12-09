@@ -1,0 +1,32 @@
+# One file per project. Every component is picked by `name`; the other keys are its settings.
+
+store:
+  name: local
+  root: projects/example          # one JSON per image
+
+source:
+  name: local
+  root: /path/to/images            # e.g. a folder under the 160 share training_data/
+
+# Metadata given to every fetched image: one key per level of the storage layout.
+meta:
+  fruit: oranges
+  part: pool
+  scene: night
+  region: brazil
+
+# Classes in export order, each with the annotator's text prompt and the lowest confidence it keeps.
+classes:
+  orange: {prompt: orange, threshold: 0.35}
+
+# The model that proposes boxes; its settings besides name are the module's create() arguments.
+annotator:
+  name: grounding_dino
+  model: IDEA-Research/grounding-dino-base   # or -tiny: faster, less exact
+  text_threshold: 0.25
+
+export:
+  out: exports/example            # must not exist yet
+  formats: [coco, yolo]
+  statuses: [accepted, edited]    # review states that go out
+  layout: "{fruit}/{part}/{scene}/{region}"   # placeholder until the company layout arrives

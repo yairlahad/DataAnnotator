@@ -1,0 +1,90 @@
+// Keyboard shortcuts: which key runs which action. Changed in the Shortcuts panel, kept in this browser.
+import { $ } from "./state.js";
+
+const STORE = "dataannotator.keys";
+const FIXED = [  // shown in the panel, not changeable
+  ["Boxes", "Set the selected box's class", "1 - 9"],
+  ["Boxes", "Stop drawing, close this panel", "esc"],
+  ["Boxes", "Resize / move a box", "drag edge or corner / inside"],
+  ["Boxes", "Zoom to a box", "double-click"],
+  ["View", "Zoom / pan", "wheel / drag empty space"],
+];
+let actions = {}, keys = {}, capturing = null;
+
+export function keyName(e) {
+  // The key of an event as stored, e.g. "a", "ctrl+z", "shift+arrowleft"; null for a lone modifier.
+  const k = e.key.toLowerCase();
+  if (["control", "shift", "alt", "meta"].includes(k)) return null;
+  const typed = e.key.length === 1;  // a typed character already says whether shift was down ("?" vs "/")
+  return [e.ctrlKey && "ctrl", e.altKey && "alt", e.shiftKey && !typed && "shift", k === " " ? "space" : k].filter(Boolean).join("+");
+}
+
+export function useActions(list) {
+  // The actions keys can run ({id: {group, label, key, run}}), with the keys saved in this browser over their defaults.
+  actions = list;
+  const saved = JSON.parse(localStorage.getItem(STORE) || "{}");
+  keys = Object.fromEntries(Object.entries(list).map(([id, a]) => [id, saved[id] || a.key]));
+}
+
+export function actionFor(e) {
+  // The action bound to this key press, or undefined.
+  const k = keyName(e);
+  return Object.keys(keys).find(id => keys[id] === k);
+}
+
+export const isOpen = () => $("shortcuts").classList.contains("on");
+
+export function openPanel() {
+  // Show the Shortcuts panel.
+  capturing = null;
+  $("shortcuts").classList.add("on");
+  renderPanel();
+}
+
+export function closePanel() {
+  // Hide the Shortcuts panel.
+  capturing = null;
+  $("shortcuts").classList.remove("on");
+}
+
+export function panelKey(e) {
+  // A key press while the panel is open: the new key for the action being changed, or Esc to cancel / close.
+  e.preventDefault();
+  const k = keyName(e);
+  if (!k) return;
+  if (k === "escape") { if (capturing) { capturing = null; renderPanel(); } else closePanel(); return; }
+  if (!capturing) return;
+  const other = Object.keys(keys).find(id => keys[id] === k && id !== capturing);
+  if (other) keys[other] = keys[capturing];  // the key was taken: the two actions swap keys
+  keys[capturing] = k;
+  capturing = null;
+  localStorage.setItem(STORE, JSON.stringify(keys));
+  renderPanel();
+}
+
+const SHOWN = { arrowleft: "←", arrowright: "→", arrowup: "↑", arrowdown: "↓", delete: "Del", escape: "Esc" };  // how a key is written
+const shown = p => SHOWN[p] || (p.length === 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1));
+const kbd = k => k.split("+").map(p => `<kbd>${shown(p)}</kbd>`).join(" ");
+
+function renderPanel() {
+  // The panel: every action with its key (click to change), the fixed ones, and a reset.
+  const rows = Object.entries(actions).map(([id, a]) => [a.group, a.label,
+    `<button class="key ${capturing === id ? "wait" : ""}" data-id="${id}">${capturing === id ? "press a key…" : kbd(keys[id])}</button>`]);
+  const fixed = FIXED.map(([g, label, k]) => [g, label, `<span class="muted">${k}</span>`]);
+  const groups = [...new Set(rows.map(r => r[0]))];
+  $("shortcutsCard").innerHTML = `<h2>Shortcuts</h2>` +
+    groups.map(g => `<h4>${g}</h4><table>${[...rows, ...fixed].filter(r => r[0] === g)
+      .map(([, label, key]) => `<tr><td>${label}</td><td>${key}</td></tr>`).join("")}</table>`).join("") +
+    `<div class="foot"><span class="muted">Click a key, then press the new one. Esc cancels.</span>
+       <button class="secondary" id="resetKeys">Reset to defaults</button></div>`;
+}
+
+export function bindPanel() {
+  // Clicks in the panel: pick a key to change, reset, or close by clicking outside.
+  $("shortcuts").addEventListener("click", e => {
+    const key = e.target.closest(".key");
+    if (e.target.id === "shortcuts") closePanel();
+    else if (e.target.id === "resetKeys") { localStorage.removeItem(STORE); useActions(actions); renderPanel(); }
+    else if (key) { capturing = key.dataset.id; renderPanel(); }
+  });
+}
