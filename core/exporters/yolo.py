@@ -4,7 +4,6 @@ from pathlib import Path
 
 import yaml
 
-from core.schema import Box
 
 
 class YoloExporter:
@@ -21,13 +20,6 @@ def line(cls, box, width, height):
     """One YOLO line of a pixel box."""
     cx, cy = (box.x + box.w / 2) / width, (box.y + box.h / 2) / height
     return f"{cls} {cx:.6f} {cy:.6f} {box.w / width:.6f} {box.h / height:.6f}\n"
-
-
-def parse(text, width, height):
-    """Class id and pixel box of one YOLO line; the reverse of line()."""
-    cls, cx, cy, w, h = text.split()[:5]
-    w, h = float(w) * width, float(h) * height
-    return int(cls), Box(float(cx) * width - w / 2, float(cy) * height - h / 2, w, h)
 
 
 def create():

@@ -1,17 +1,17 @@
-"""Export: copy each image into its folder of the storage layout and write its labels there in every format asked.
+"""Export: copy each image into its folder of the layout and write its labels there in every format asked.
 
-The layout is a path template over an image's metadata, e.g. "{fruit}/{part}/{scene}/{region}"; an empty
-layout puts everything in one folder.
+The layout is a path template over an image's metadata plus the export's part (the dataset split,
+e.g. pool), e.g. "{fruit}/{part}/{country}/{scene}"; an empty layout puts everything in one folder.
 """
 import shutil
 from collections import defaultdict
 from pathlib import Path
 
 
-def folder(layout, record):
-    """The image's folder under the export root, from its metadata."""
+def folder(layout, record, part):
+    """The image's folder under the export root, from its metadata and the part."""
     try:
-        return layout.format(**record.meta)
+        return layout.format(**{**record.meta, "part": part})
     except KeyError as e:
         raise ValueError(f"image {record.path} has no '{e.args[0]}' in its metadata, needed by the layout") from None
 
@@ -21,13 +21,13 @@ def kept(record, classes, statuses):
     return [a for a in record.annotations if a.label in classes and a.status in statuses]
 
 
-def run(records, exporters, classes, statuses, layout, out_root):
+def run(records, exporters, classes, statuses, layout, part, out_root):
     """out_root/<folder>/ with the images and their label files; out_root must be new, so no stale files stay."""
     out_root = Path(out_root)
     out_root.mkdir(parents=True)
     groups = defaultdict(list)
     for r in records:
-        groups[folder(layout, r)].append(r)
+        groups[folder(layout, r, part)].append(r)
     for sub, group in groups.items():
         out_dir = out_root / sub
         out_dir.mkdir(parents=True, exist_ok=True)

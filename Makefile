@@ -1,15 +1,18 @@
-# Shortcuts to run DataAnnotator (main.py). Run `make` to list them. CONFIG=configs/<project>.yaml picks the project.
+# Shortcuts to run DataAnnotator (main.py). Run `make` to list them. CONFIG=<project> picks configs/<project>.yaml.
 
-CONFIG ?= configs/example.yaml
+CONFIG ?= example
+CONFIG_FILE := $(if $(filter %.yaml,$(CONFIG)),$(CONFIG),configs/$(CONFIG).yaml)  # a full path works too
 PY := $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
+# Every step loads .env (the MinIO login, git-ignored) when it exists. See .env.example.
+RUN := set -a; [ ! -f .env ] || . ./.env; set +a; $(PY) main.py
 
 .PHONY: help setup fetch annotate export serve
 
 help:
 	@echo "  make setup     install uv if missing, then create .venv with the pinned libraries"
-	@echo "  make fetch     add the source's new images to the store"
+	@echo "  make fetch     add the source's new images to the project"
 	@echo "  make annotate  the model's boxes on every image still to review"
-	@echo "  make export    copy images into the storage layout with their labels"
+	@echo "  make export    copy images into the layout with their labels"
 	@echo "  make serve     the review GUI at http://localhost:8000"
 
 setup:
@@ -17,13 +20,13 @@ setup:
 	uv sync
 
 fetch:
-	$(PY) main.py fetch -c $(CONFIG)
+	$(RUN) fetch -c $(CONFIG_FILE)
 
 annotate:
-	$(PY) main.py annotate -c $(CONFIG)
+	$(RUN) annotate -c $(CONFIG_FILE)
 
 export:
-	$(PY) main.py export -c $(CONFIG)
+	$(RUN) export -c $(CONFIG_FILE)
 
 serve:
-	$(PY) main.py serve -c $(CONFIG)
+	$(RUN) serve -c $(CONFIG_FILE)

@@ -45,5 +45,6 @@ by using the same calls:
     GET  /api/images/<id>          one image with its boxes
     GET  /api/images/<id>/file     the image itself
     PUT  /api/images/<id>          save the image's boxes and status: {"annotations": [...], "status": "todo" | "done"}
+    DELETE /api/images/<id>        remove the image from the project (its file stays)
 
 A box is as in `core/schema.py`. The page's own files are listed in `__init__.py`.

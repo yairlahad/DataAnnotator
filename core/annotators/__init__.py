@@ -8,5 +8,5 @@ from typing import Protocol
 
 
 class Annotator(Protocol):
-    def predict(self, image, classes):
-        """Annotations for a PIL image; classes maps each label to its settings (prompt, threshold)."""
+    def predict(self, image):
+        """Annotations for a PIL image, of the classes the annotator was set up with."""

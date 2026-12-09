@@ -1,55 +1,77 @@
 """DataAnnotator CLI: one command per step, all settings from a config file.
 
-    python main.py fetch  -c configs/example.yaml    add the source's new images to the store
+    python main.py fetch  -c configs/example.yaml    add the source's new images to the project
     python main.py annotate -c configs/example.yaml  the model's boxes on every image still to review
-    python main.py export -c configs/example.yaml    copy images into the storage layout with their labels
+    python main.py export -c configs/example.yaml    copy images into the layout with their labels
     python main.py serve  -c configs/example.yaml    the review GUI at http://localhost:8000
 """
 import argparse
 import getpass
+import os
 from pathlib import Path
 
 import yaml
 
 from core import annotate, export, fetch, plugins
 
+HERE = Path(__file__).parent
+CONFIG_ENV = "DATAANNOTATOR_CONFIG"  # tells the reloading GUI server which project to serve
+
 
 def load_config(path):
-    """The config file as a dict."""
+    """The config file as a dict; the project is named after the file unless the config gives a name."""
     with open(path) as f:
-        return yaml.safe_load(f)
+        cfg = yaml.safe_load(f)
+    cfg.setdefault("name", Path(path).stem)
+    return cfg
 
 
 def cmd_fetch(cfg):
-    """Fetch step from the config."""
-    n = fetch.run(plugins.create("sources", cfg["source"]), plugins.create("stores", cfg["store"]), cfg.get("meta", {}))
-    print(f"added {n} images")
+    """Fetch step from the config; the source's meta settings (core/meta.py) describe every image it brings."""
+    source = dict(cfg["source"])
+    meta_settings = {k: source.pop(k) for k in ("meta", "path_meta", "lookups") if k in source}
+    added, refreshed = fetch.run(plugins.create("projects", cfg["project"]), meta_settings, **source)
+    print(f"added {added} images" + (f", meta refreshed on {refreshed}" if refreshed else ""))
+
+
+def check_prompts(cfg):
+    """Stop when the annotator would draw a class the project does not have, as its boxes would never be exported."""
+    unknown = set(cfg["annotator"].get("prompts", {})) - set(cfg["classes"])
+    if unknown:
+        raise SystemExit(f"annotator prompts {sorted(unknown)} are not in classes {cfg['classes']}")
 
 
 def cmd_annotate(cfg):
     """Annotate step from the config."""
-    images, boxes = annotate.run(plugins.create("annotators", cfg["annotator"]), plugins.create("stores", cfg["store"]),
-                                 cfg["classes"])
+    check_prompts(cfg)
+    images, boxes = annotate.run(plugins.create("annotators", cfg["annotator"]), plugins.create("projects", cfg["project"]))
     print(f"annotated {images} images, {boxes} boxes added")
 
 
 def cmd_export(cfg):
     """Export step from the config."""
     e = cfg["export"]
-    out = export.run(plugins.create("stores", cfg["store"]).records(),
+    out = export.run(plugins.create("projects", cfg["project"]).records(),
                      [plugins.create("exporters", {"name": f}) for f in e["formats"]],
-                     list(cfg["classes"]), e["statuses"], e.get("layout", ""), e["out"])
+                     list(cfg["classes"]), e["statuses"], e.get("layout", ""), e.get("part", "pool"), e["out"])
     print(f"exported to {out}")
 
 
-def cmd_serve(cfg):
-    """Review GUI over the store; the reviewer is the config's user, else the login name."""
-    import uvicorn
-
+def gui_app():
+    """The review GUI over the project named by CONFIG_ENV; the reviewer is the config's user, else the login name."""
     from gui.server import create_app
-    project = {"name": cfg["project"], "images": cfg["source"].get("root", ""), "work": cfg["store"].get("root", "")}
-    app = create_app(plugins.create("stores", cfg["store"]), list(cfg["classes"]), cfg.get("user") or getpass.getuser(), project)
-    uvicorn.run(app, host="127.0.0.1", port=cfg.get("port", 8000))
+    cfg = load_config(os.environ[CONFIG_ENV])
+    about = {"name": cfg["name"], "source": cfg["source"].get("path", ""), "path": cfg["project"].get("path", "")}
+    return create_app(plugins.create("projects", cfg["project"]), list(cfg["classes"]), cfg.get("user") or getpass.getuser(), about)
+
+
+def cmd_serve(cfg, config_path):
+    """Review GUI at localhost; it restarts by itself when the code or the config changes, so no restart by hand."""
+    import uvicorn
+    os.environ[CONFIG_ENV] = str(Path(config_path).resolve())
+    uvicorn.run("main:gui_app", factory=True, host="127.0.0.1", port=cfg.get("port", 8000), reload=True,
+                reload_dirs=[str(HERE / d) for d in ("core", "dataio", "gui")] + [str(Path(config_path).resolve().parent)],
+                reload_includes=["*.py", "*.yaml"])
 
 
 COMMANDS = {"fetch": cmd_fetch, "annotate": cmd_annotate, "export": cmd_export, "serve": cmd_serve}
@@ -62,8 +84,7 @@ def main():
     p.add_argument("-c", "--config", required=True)
     args = p.parse_args()
     cfg = load_config(args.config)
-    cfg.setdefault("project", Path(args.config).stem)
-    COMMANDS[args.command](cfg)
+    COMMANDS[args.command](*((cfg, args.config) if args.command == "serve" else (cfg,)))
 
 
 if __name__ == "__main__":

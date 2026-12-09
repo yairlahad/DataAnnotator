@@ -1,32 +1,59 @@
-# One file per project. Every component is picked by `name`; the other keys are its settings.
+# A project: one batch of images you want labeled, described in one file.
+#
+# How it flows, one command each (make <command> CONFIG=<project>, for configs/<project>.yaml):
+#   1. fetch     bring the images in (a folder, a MinIO flight, a video cut into frames, or a labeled
+#                dataset to fix) and save a record for each in the project.
+#   2. annotate  a model draws the boxes it finds on every image.
+#   3. serve     open the review GUI in your browser: accept, fix, delete or add boxes.
+#   4. export    write the approved boxes as training files (COCO / YOLO) into the layout.
+#
+# Each section below is one part of that flow. Where a section has a `name`, it picks which one is used;
+# the other keys are its settings.
 
-store:
+# Where your labeling work is saved while you work on it: every image's boxes and review state.
+# You can stop and continue any time; export is made from here.
+project:
   name: local
-  root: projects/example          # one JSON per image
+  path: projects/example          # one JSON file per image
 
+# Where the images come from (used by fetch).
 source:
-  name: local
-  root: /path/to/images            # e.g. a folder under the 160 share training_data/
+  path: /path/to/images             # a folder, or a MinIO console link in quotes (login: MINIO_HANGAR_USER / _PASSWORD)
+  media: images                    # images | video
+  cache: cache                     # MinIO downloads and video frames; records point here, keep it
+  # Given to every image it brings: describes the data, one key per level of the export layout.
+  meta:
+    fruit: oranges
+    scene: night
+    country: brazil
 
-# Metadata given to every fetched image: one key per level of the storage layout.
-meta:
-  fruit: oranges
-  part: pool
-  scene: night
-  region: brazil
+# A flight video from MinIO instead:
+#   path: "http://hangar.local:9001/browser/<bucket>/<flight folder>"
+#   media: video
+#   frame_step: 10                 # keep every 10th frame
+#   include: "*_C.avi"            # only files with a matching name (here the colour video)
+#   path_meta: "{company}/{farm}/{field}/{date}"   # meta from the path's levels; * skips a level
+#   lookups:                       # meta found from another field (see core/meta.py)
+#     country: {from: company, values: {LDC: brazil}}
+# An annotated dataset to fix instead:
+#   path: /data/oranges_coco
+#   annotations: coco              # yolo | coco | cvat_xml
+#   imported: auto                 # auto: check its boxes in review; accepted: trust them
 
-# Classes in export order, each with the annotator's text prompt and the lowest confidence it keeps.
-classes:
-  orange: {prompt: orange, threshold: 0.35}
+# The labels of this project, in export order (class 0, 1, ...). The GUI and export use them.
+classes: [orange]
 
-# The model that proposes boxes; its settings besides name are the module's create() arguments.
+# The model that draws boxes (used by annotate).
 annotator:
   name: grounding_dino
   model: IDEA-Research/grounding-dino-base   # or -tiny: faster, less exact
   text_threshold: 0.25
+  prompts:                        # per class: the text the model looks for, and the lowest score it keeps
+    orange: {prompt: orange, threshold: 0.35}
 
 export:
   out: exports/example            # must not exist yet
   formats: [coco, yolo]
+  part: pool                      # dataset split the images go to (pool: not split yet)
   statuses: [accepted, edited]    # review states that go out
-  layout: "{fruit}/{part}/{scene}/{region}"   # placeholder until the company layout arrives
+  layout: "{fruit}/{part}/{country}/{scene}"   # placeholder until the company layout arrives

@@ -5,9 +5,8 @@ import { fit, render, zoomTo } from "./canvas.js";
 import { restore } from "./edit.js";
 
 const TIPS = {
-  name: "Image file name without its extension. The open image's file type and size are in the panel above.",
-  doubt: "How much the image still needs a look, 0-100, from the model's least sure unchecked box. 100 = no boxes.",
-  status: "Status of the image. New: nobody changed it yet. Editing: someone changed a box. Done: marked complete.",
+  doubt: "How much work the image still needs.",
+  status: "Where the image stands: new, editing or done.",
 };
 const COUNTS = {  // box review state -> name on the image panel, and what it means
   auto: ["Unchecked", "Boxes that nobody has looked at yet."],
@@ -56,7 +55,7 @@ export function renderImages() {
   const todo = S.queue.filter(q => q.status !== "done").length, n = { all: S.queue.length, todo, done: S.queue.length - todo };
   $("filters").innerHTML = ["all", "todo", "done"].map(f =>
     `<button class="${S.filter === f ? "on" : ""}" data-f="${f}">${f[0].toUpperCase() + f.slice(1)} <span>${n[f]}</span></button>`).join("");
-  $("images").innerHTML = `<table><thead><tr>${header("name", "Name", TIPS.name)}${header("boxes", "Boxes")}
+  $("images").innerHTML = `<table><thead><tr>${header("name", "Name")}${header("boxes", "Boxes")}
       ${header("doubt", "Doubt", TIPS.doubt)}${header("status", "Status", TIPS.status)}</tr></thead><tbody>` +
     shownImages().map(q => `<tr class="img ${S.rec && q.id === S.rec.id ? "cur" : ""}" data-id="${q.id}">
        <td>${stem(q.name)}</td><td>${q.boxes}</td><td>${doubtCell(q.doubt)}</td>
@@ -72,7 +71,8 @@ function doubtCell(d) {
 }
 
 export function renderProject() {
-  // The project's name in the top bar, and its menu: images, formats, sizes, where its images and work live.
+  // The project's name in the top bar, and its menu: images, formats, sizes, where its images and work live, and
+  // what the data is (every meta field, e.g. farm, date, drone, with its values).
   const p = S.cfg.project, uniq = xs => [...new Set(xs)].join(", ");
   const done = S.queue.filter(q => q.status === "done").length;
   $("projectName").textContent = p.name;
@@ -81,30 +81,32 @@ export function renderProject() {
     ["Formats", uniq(S.queue.map(q => q.name.split(".").pop().toUpperCase()))],
     ["Sizes", uniq(S.queue.map(q => `${q.width} × ${q.height}`))],
     ["Classes", S.cfg.classes.join(", ")],
-    ["Images folder", p.images],
-    ["Work folder", p.work],
+    ["Source", uniq(S.queue.map(q => q.folder).filter(Boolean)) || p.source],
+    ["Saved in", p.path],
     ["Edited by", uniq(S.queue.flatMap(q => q.editors).sort()) || "nobody yet"],
-    ["You", S.cfg.user],
   ];
-  $("projectCard").innerHTML = `<h2>${p.name}</h2><table>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>`;
+  const keys = [...new Set(S.queue.flatMap(q => Object.keys(q.meta ?? {})))];
+  const about = keys.map(k => [k[0].toUpperCase() + k.slice(1), uniq(S.queue.map(q => (q.meta ?? {})[k]).filter(v => v != null))]);
+  const table = rs => `<table>${rs.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>`;
+  $("projectCard").innerHTML = `<h2>${p.name}</h2>${table(rows)}${about.length ? `<h4>Data</h4>${table(about)}` : ""}`;
 }
 
 export const projectOpen = () => $("projectMenu").classList.contains("on");
 export const closeProject = () => $("projectMenu").classList.remove("on");
 
 export function renderCurrent() {
-  // The open image: name, status, its boxes counted by review state (click one for the list), doubt, history.
+  // The open image: name, doubt, status, its boxes counted by review state (click one for the list), history.
   const r = S.rec, q = S.queue.find(x => x.id === r.id) || {}, count = st => r.annotations.filter(a => a.status === st).length;
   const name = r.path.split("/").pop();
   $("current").innerHTML = `
     <div class="title"><span class="link" id="findRow">${stem(name)}</span><span class="grow"></span>
+      <span class="doubt" data-tip="${TIPS.doubt}">Doubt ${doubtCell(q.doubt)}</span>
       <span class="state ${q.state}" data-tip="${TIPS.status}">${q.state || ""}</span></div>
     <div class="counts">${Object.entries(COUNTS).map(([st, [label, tip]]) =>
       `<div class="count ${S.list === st ? "on" : ""}" data-st="${st}" data-tip="${tip}">
          <b style="color:${STATUS[st]}">${count(st)}</b><span>${label}</span></div>`).join("")}</div>
     ${S.list ? boxList(S.list) : ""}
-    <div class="meta"><span data-tip="${TIPS.doubt}">Doubt ${q.doubt > 0 ? doubtCell(q.doubt) : "<b>none left to check</b>"}</span>
-      ${r.history.length ? `<a class="link" id="historyToggle">History (${r.history.length}) ${S.history ? "&#9652;" : "&#9662;"}</a>` : ""}</div>
+    ${r.history.length ? `<div class="meta"><a class="link" id="historyToggle">History (${r.history.length}) ${S.history ? "&#9652;" : "&#9662;"}</a></div>` : ""}
     ${S.history ? historyList(r.history) : ""}`;
 }
 

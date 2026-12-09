@@ -1,11 +1,9 @@
-"""The one data model: sources, annotators, stores, exporters and the GUI speak only these types.
+"""The one data model: fetch, annotators, projects, exporters and the GUI speak only these types.
 
 A shape is the geometry of one annotation. Only Box exists today; masks and polygons join as new shape
 types in SHAPES, and nothing else in the schema changes.
 """
 from dataclasses import asdict, dataclass, field
-
-STATUSES = ("auto", "edited", "accepted", "rejected")  # review state, in the order it usually moves
 
 
 @dataclass
@@ -27,15 +25,15 @@ class Annotation:
     label: str
     shape: Box
     score: float = 1.0
-    source: str = "human"  # the annotator that made it, e.g. "grounding_dino:orange", or "human:<user>"
-    status: str = "auto"
+    made_by: str = "human"  # e.g. "grounding-dino-base:orange", "human:<user>" or "import:coco"
+    status: str = "auto"  # auto -> accepted / edited / rejected, as a person reviews it
     changed_by: str = ""
     changed_at: str = ""  # ISO time of the last change
 
 
 @dataclass
 class ImageRecord:
-    """An image of the project, its metadata (one key per storage layout level), its annotations and its review state."""
+    """An image of the project, its meta (one key per layout level, and its source), its annotations and its review state."""
     id: str
     path: str
     width: int

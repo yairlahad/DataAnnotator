@@ -1,4 +1,4 @@
-"""Picks a component by the name the config gives it, so adding a store, source or exporter is adding a file.
+"""Picks a component by the name the config gives it, so adding a project, annotator or exporter is adding a file.
 
 Every component module has create(**settings) returning an object with its kind's methods
 (see the kind's __init__.py).

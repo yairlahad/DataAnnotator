@@ -22,21 +22,21 @@ def new_only(found, existing):
     return [f for f in found if all(iou(f.shape, e.shape) <= SAME_BOX_IOU for e in existing)]
 
 
-def annotate_one(annotator, record, classes):
+def annotate_one(annotator, record):
     """Add the annotator's new boxes to one record; returns how many it added."""
     with Image.open(record.path) as im:
-        found = new_only(annotator.predict(im.convert("RGB"), classes), record.annotations)
+        found = new_only(annotator.predict(im.convert("RGB")), record.annotations)
     record.annotations += found
     return len(found)
 
 
-def run(annotator, store, classes, every=50):
+def run(annotator, project, every=50):
     """Annotate every image still "todo"; prints progress every `every` images. Returns (images, boxes added)."""
-    todo = [r for r in store.records() if r.status == "todo"]
+    todo = [r for r in project.records() if r.status == "todo"]
     added = 0
     for n, r in enumerate(todo, 1):
-        added += annotate_one(annotator, r, classes)
-        store.save(r)
+        added += annotate_one(annotator, r)
+        project.save(r)
         if n % every == 0 or n == len(todo):
             print(f"{n}/{len(todo)} images, {added} boxes added", flush=True)
     return len(todo), added

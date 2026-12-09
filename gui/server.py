@@ -1,6 +1,6 @@
-"""The review GUI's web server: a small JSON API over the store, and the page's files.
+"""The review GUI's web server: a small JSON API over the project, and the page's files.
 
-Another GUI can replace this one by speaking the same API, or by using the store directly.
+Another GUI can replace this one by speaking the same API, or by using the project directly.
 """
 from pathlib import Path
 
@@ -15,16 +15,23 @@ PAGE_FILES = {".html", ".js", ".css"}  # what the page may load from this folder
 NO_CACHE = {"Cache-Control": "no-cache"}  # the browser re-checks the page files, so a reload always gets the latest
 
 
-def create_app(store, classes, user, project):
-    """The web app reviewing the store's images with these classes, saving changes as user; project names the
-    project and where its images and work live, for the page to show."""
+def source_folder(record):
+    """The readable folder an image came from (bucket/folder for MinIO), or "" when unknown."""
+    src = record.meta.get("source", {})
+    folder = str(Path(src.get("path", "")).parent) if src.get("path") else ""
+    return f"{src['bucket']}/{folder}" if src.get("bucket") else folder
+
+
+def create_app(project, classes, user, about):
+    """The web app reviewing the project's images with these classes, saving changes as user; about gives the
+    project's name, source and folder, for the page to show."""
     app = FastAPI()
 
     def record(image_id):
         """One record, or a 404 for an unknown id."""
-        if not store.has(image_id):
+        if not project.has(image_id):
             raise HTTPException(404, f"no image {image_id}")
-        return store.load(image_id)
+        return project.load(image_id)
 
     @app.get("/")
     def page():
@@ -42,15 +49,18 @@ def create_app(store, classes, user, project):
     @app.get("/api/config")
     def config():
         """Classes (in key order 1..9), the reviewing user and the project."""
-        return {"classes": classes, "user": user, "project": project}
+        return {"classes": classes, "user": user, "project": about}
 
     @app.get("/api/images")
     def images():
-        """The review queue: every image with its size, box count, doubt, state and who edited it, most doubtful first."""
+        """The review queue: every image with its size, box count, doubt, state, meta (without its source), source folder
+        and who edited it,
+        most doubtful first."""
         return [{"id": r.id, "name": Path(r.path).name, "width": r.width, "height": r.height, "boxes": sum(a.status != "rejected" for a in r.annotations),
                  "doubt": round(review.doubt(r), 3), "status": r.status, "state": review.state(r),
+                 "meta": {k: v for k, v in r.meta.items() if k != "source"}, "folder": source_folder(r),
                  "editors": sorted({h["by"] for h in r.history})}
-                for r in review.queue(store.records())]
+                for r in review.queue(project.records())]
 
     @app.get("/api/images/{image_id}")
     def image(image_id: str):
@@ -65,9 +75,17 @@ def create_app(store, classes, user, project):
     @app.put("/api/images/{image_id}")
     def save(image_id: str, body: dict):
         """Save a human's version of the image's annotations and state."""
-        anns = from_dict({**to_dict(record(image_id)), "annotations": body["annotations"]}).annotations
-        r = review.save(record(image_id), anns, body["status"], user)
-        store.save(r)
+        r = record(image_id)
+        anns = from_dict({**to_dict(r), "annotations": body["annotations"]}).annotations
+        r = review.save(r, anns, body["status"], user)
+        project.save(r)
         return to_dict(r)
+
+    @app.delete("/api/images/{image_id}")
+    def delete(image_id: str):
+        """Remove the image from the project: its record and boxes go, the image file stays where it is."""
+        record(image_id)
+        project.delete(image_id)
+        return {"deleted": image_id}
 
     return app

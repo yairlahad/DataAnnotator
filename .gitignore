@@ -2,6 +2,9 @@
 __pycache__/
 projects/
 exports/
+cache/
 # Project configs are personal (local paths); only the example is shared.
 configs/*
 !configs/example.yaml
+# Personal settings (the MinIO login): never committed.
+.env

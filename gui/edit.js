@@ -38,7 +38,7 @@ export function setStatus(i, status) {
 export function restore(i) {
   // A removed box back in review: a model box is unchecked again, a person's box is back as adjusted.
   const a = S.rec.annotations[i];
-  change(() => { a.status = a.source.startsWith("human") ? "edited" : "auto"; });
+  change(() => { a.status = a.made_by.startsWith("human") ? "edited" : "auto"; });
 }
 
 export function complete() {
@@ -120,7 +120,7 @@ function onUp(e) {
   const moved = Math.hypot(e.clientX - d.cx, e.clientY - d.cy) >= MIN_DRAG;  // client: the mouse may be off the canvas
   if (d.mode === "new" && moved) {
     change(() => {
-      S.rec.annotations.push({ label: S.cfg.classes[0], shape: d.box, score: 1, source: `human:${S.cfg.user}`,
+      S.rec.annotations.push({ label: S.cfg.classes[0], shape: d.box, score: 1, made_by: `human:${S.cfg.user}`,
                                status: "edited", changed_by: "", changed_at: "" });
       S.sel = S.rec.annotations.length - 1;
     });

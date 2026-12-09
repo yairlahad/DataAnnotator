@@ -1,6 +1,6 @@
 // What keys and buttons do: the actions, and the buttons of the top bar and tool bar.
 import { $, S, keepPrefs } from "./state.js";
-import { open, save } from "./api.js";
+import { api, loadQueue, open, save } from "./api.js";
 import { fit, render } from "./canvas.js";
 import { complete, nudge, redo, selectNext, setLabel, setStatus, setTool, undo } from "./edit.js";
 import { actionFor, bindPanel, isOpen, openPanel, panelKey, useActions } from "./shortcuts.js";
@@ -22,6 +22,16 @@ function goto(n) {
   // Image number n of the list, 1-based.
   const q = S.queue[Math.min(Math.max(n, 1), S.queue.length) - 1];
   if (q) open(q.id);
+}
+
+async function deleteImage() {
+  // Remove the open image from the project after asking, then open its neighbour in the table.
+  const name = S.rec.path.split("/").pop();
+  if (!confirm(`Delete ${name} from the project? Its boxes are lost; the image file itself is kept.`)) return;
+  const next = neighbour(1) || neighbour(-1);
+  await api(`/images/${S.rec.id}`, { method: "DELETE" });
+  await loadQueue();
+  if (next) open(next);
 }
 
 export function showPrefs() {
@@ -47,13 +57,14 @@ const ACTIONS = {  // id -> group in the Shortcuts panel, label, default key, wh
   next: act("Images", "Next image", "f", () => step(1)),
   save: act("Images", "Save", "ctrl+s", () => save()),
   complete: act("Images", "Complete: approve unchecked boxes, mark image done", "a", complete),
+  deleteImage: act("Images", "Delete the image from the project", "shift+delete", deleteImage),
+  undo: act("Images", "Undo", "ctrl+z", undo),
+  redo: act("Images", "Redo", "ctrl+y", redo),
   draw: act("Boxes", "Draw a new box", "n", () => setTool("draw")),
   select: act("Boxes", "Select tool", "v", () => setTool("select")),
   nextBox: act("Boxes", "Zoom to the next box (lowest confidence first)", "tab", selectNext),
   approve: act("Boxes", "Approve the selected box", "e", onSelected(() => setStatus(S.sel, "accepted"))),
   remove: act("Boxes", "Remove the selected box", "delete", onSelected(() => { setStatus(S.sel, "rejected"); S.sel = -1; })),
-  undo: act("Boxes", "Undo", "ctrl+z", undo),
-  redo: act("Boxes", "Redo", "ctrl+y", redo),
   left: move("left", 1, "arrowleft"), right: move("right", 1, "arrowright"),
   up: move("up", 1, "arrowup"), down: move("down", 1, "arrowdown"),
   left10: move("left", 10, "shift+arrowleft"), right10: move("right", 10, "shift+arrowright"),
@@ -89,6 +100,7 @@ export function bindControls() {
   $("redo").onclick = redo;
   $("save").onclick = () => save();
   $("complete").onclick = complete;
+  $("deleteImage").onclick = deleteImage;
   $("help").onclick = openPanel;
   $("prev").onclick = () => step(-1);
   $("next").onclick = () => step(1);

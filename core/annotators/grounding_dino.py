@@ -8,9 +8,12 @@ from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor
 
 from core.schema import Annotation, Box
 
+DEFAULT_THRESHOLD = 0.35  # lowest box score kept when a class sets none
+
 
 class GroundingDino:
-    def __init__(self, model, text_threshold):
+    def __init__(self, model, text_threshold, prompts):
+        self.prompts = prompts
         self.name = model.split("/")[-1]
         self.text_threshold = text_threshold
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -18,9 +21,10 @@ class GroundingDino:
         self.model = AutoModelForZeroShotObjectDetection.from_pretrained(model).to(self.device).eval()
 
     @torch.no_grad()
-    def predict(self, image, classes):
+    def predict(self, image):
         """Boxes of every class whose score passes the class threshold."""
-        return [a for label, c in classes.items() for a in self.predict_class(image, label, c["prompt"], c["threshold"])]
+        return [a for label, p in self.prompts.items()
+                for a in self.predict_class(image, label, p.get("prompt", label), p.get("threshold", DEFAULT_THRESHOLD))]
 
     def predict_class(self, image, label, prompt, threshold):
         """Boxes of one class from its prompt."""
@@ -38,6 +42,6 @@ def prompt_text(prompt):
     return prompt.lower().rstrip(".") + "."
 
 
-def create(model="IDEA-Research/grounding-dino-base", text_threshold=0.25):
-    """A Grounding DINO annotator; the model downloads on first use."""
-    return GroundingDino(model, text_threshold)
+def create(prompts, model="IDEA-Research/grounding-dino-base", text_threshold=0.25):
+    """A Grounding DINO annotator; prompts maps each class to its text prompt and threshold. The model downloads on first use."""
+    return GroundingDino(model, text_threshold, prompts)

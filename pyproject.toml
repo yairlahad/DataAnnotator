@@ -11,6 +11,9 @@ dependencies = [
     "uvicorn>=0.56.0",
     "torch==2.8.0",             # as ObjectDetection: CUDA 12.6 build, runs on drivers >= 525 (see [tool.uv.sources])
     "transformers>=4.51,<5",    # Grounding DINO; 4.51 renamed the post-processing arguments the annotator uses
+    "boto3>=1.44.21",
+    "opencv-python-headless>=5.1.0.95",
+    "watchfiles>=1.3.0",
 ]
 
 [tool.uv]
