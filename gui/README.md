@@ -1,11 +1,23 @@
-# Review GUI
+# GUI
 
-A page in the browser for checking the model's boxes and fixing them. The model does most of the work;
-you correct what it got wrong and approve the rest.
+Pages in the browser to make collections and to check the model's boxes and fix them. The model does most of
+the work; you correct what it got wrong and approve the rest.
 
-    make serve <collection>      # then open http://localhost:8000
+    make serve                   # the collections page at http://localhost:8000
+    make serve <collection>      # straight to that collection's review page
 
-## How to use
+## Collections page
+
+Every collection with its source, what it is used for (Pool or Test) and how many images are done; click one to
+review it.
+- **New collection**: a MinIO link or a folder on this computer (Browse picks one), a name, media, fruit, Pool or
+  Test, and for a video how many frames per second to keep. Its images are brought in and the model draws boxes;
+  the line shows how far it is, and it opens when ready. Closing the page does not stop it.
+- **Frames** (video, on hover): change the frames kept per second. New frames are added and annotated; frames no
+  longer picked are removed, with any work done on them.
+- **Delete** (on hover): the collection's config and review work go; the images on disk stay.
+
+## How to review
 
 1. **Pick an image** from the table on the right. Images the model was least sure about come first
    (the Doubt column); click a column name to sort by it, or search by name.
@@ -23,7 +35,9 @@ Every change is saved as you make it (Ctrl+S saves again). Undo and redo are on 
 ## What you see
 
 - **Box colours**: grey unchecked, orange adjusted by a person, green approved, red dashed removed.
-- **Collection** (top left, next to the name): click it for the collection's images, folders and who edited.
+- **Collection** (top left, `Collections / <name>`): Collections goes back to the list; the name opens what the
+  collection holds: images done and deleted, formats, resolutions, its source, video duration and frame picking,
+  where it is saved, who edited, and what the images are (farm, date, drone, segments ...).
 - **Image panel** (top right): the open image's name and status, Delete and Complete, and its boxes counted by colour.
   Click a count to list those boxes; removed boxes can be restored from there. Click the name to find it in the table.
   History shows who worked on the image and when: one line per person per day.
@@ -41,12 +55,23 @@ config's `user`, or else your computer login.
 This page talks to the collection only through a small web API (`server.py`), so another tool can replace it
 by using the same calls:
 
-    GET  /api/config               classes and the reviewer's name
-    GET  /api/images               every image: name, size, box count, doubt, status
-    GET  /api/images/<id>          one image with its boxes
-    GET  /api/images/<id>/file     the image itself
-    PUT  /api/images/<id>          save the image's boxes and status: {"annotations": [...], "status": "todo" | "done"}
-    DELETE /api/images/<id>        mark the image deleted: out of review and export, its record kept
-    POST /api/images/<id>/restore  a deleted image back in review
+    GET    /api/collections               every collection with its progress, the fruits and frame rates offered
+    POST   /api/collections               make one: {"source", "name", "media", "fruit", "part", "per_second"}
+    DELETE /api/collections/<name>        delete it (its images stay)
+    POST   /api/collections/<name>/frames re-pick its frames: {"per_second": 1}
+    GET    /api/folders?path=<folder>     the folders in it, to pick a source
+
+    Under /api/collections/<name>:
+    GET    /config                 classes and the reviewer's name
+    GET    /about                  what the collection holds (its menu)
+    GET    /images                 every image: name, size, box count, doubt, status
+    GET    /images/<id>            one image with its boxes
+    GET    /images/<id>/row        its line of the image table
+    GET    /images/<id>/file       the image itself
+    PUT    /images/<id>            save the image's boxes and status: {"annotations": [...], "status": "todo" | "done"}
+    DELETE /images/<id>            mark the image deleted: out of review and export, its record kept
+    POST   /images/<id>/restore    a deleted image back in review
+
+Changes answer 409 while a step (fetch, annotate) runs on that collection.
 
 A box is as in `core/schema.py`. The page's own files are listed in `__init__.py`.

@@ -1,7 +1,7 @@
 """dataio: get images from where they are (source) in what they are (format), with any annotations they carry.
 
     sources/   where: local.py (a folder), minio.py (a MinIO console link); picked from the path
-    formats/   what:  images.py, video.py (every Nth frame), yolo.py, coco.py, cvat_xml.py
+    formats/   what:  images.py, video.py (frames at a fixed rate), yolo.py, coco.py, cvat_xml.py
 
 Imports nothing from the rest of DataAnnotator, so it can move to its own repo unchanged.
 """

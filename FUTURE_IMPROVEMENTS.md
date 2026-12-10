@@ -28,7 +28,9 @@ Today every collection is only on this machine (collections/<name>, git-ignored)
   (`meta.source` already holds it).
 
 ## Other
-- Test `run.sh`: needs the user in the docker group, and the NVIDIA container toolkit for the GPU (else annotate runs on the CPU).
+- `run.sh`: test it (needs the user in the docker group, and the NVIDIA container toolkit for the GPU, else annotate
+  runs on the CPU); let `serve` run with no config (the collections page); New collection in the container sees only
+  the folders mounted, so mount the folders a new local source needs.
 - Move the repo to the `teveltech` GitHub org, then add the CI workflow that publishes the image to JFrog
   (as `algo-investigation-tools/.github/workflows/docker-template.yml`) and make `run.sh` pull it before building.
 - Move dataio/ (the data fetcher) to its own repo so ObjectDetection can share it.

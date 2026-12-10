@@ -5,8 +5,8 @@ Read README.md, `core/__init__.py`, `dataio/__init__.py` and `gui/README.md` fir
 ## Purpose
 Label images fast: a model proposes boxes (masks later), a person reviews and fixes them in the GUI, and the
 result is exported in training formats into the company layout.
-Next: re-running the annotator on a zoomed area from the GUI; a pluggable GUI; the company
-layout (pending, a path template in the config).
+The GUI has a collections page (make, prepare, change and delete collections; steps run as jobs, `gui/jobs.py`)
+and a review page. What comes next is in FUTURE_IMPROVEMENTS.md.
 
 ## Rules
 - `core/schema.py` is the one data model; every component speaks only its types.

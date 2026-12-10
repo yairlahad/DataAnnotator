@@ -30,7 +30,7 @@ source:
 # A flight video from MinIO instead:
 #   path: "http://hangar.local:9001/browser/<bucket>/<flight folder>"
 #   media: video
-#   frame_step: 10                 # keep every 10th frame
+#   frames: {per_second: 1}        # keep about 1 frame per second of video
 #   include: "*_C.avi"            # only files with a matching name (here the colour video)
 #   (company, farm, field, date, drone, flight, start time and country come from the MinIO path: core/meta.py)
 # A local folder can describe itself the same way (see core/meta.py):
