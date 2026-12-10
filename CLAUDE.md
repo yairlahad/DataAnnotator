@@ -5,7 +5,7 @@ Read README.md, `core/__init__.py`, `dataio/__init__.py` and `gui/README.md` fir
 ## Purpose
 Label images fast: a model proposes boxes (masks later), a person reviews and fixes them in the GUI, and the
 result is exported in training formats into the company layout.
-Next: a better doubt, and re-running the annotator on a zoomed area from the GUI; a pluggable GUI; the company
+Next: re-running the annotator on a zoomed area from the GUI; a pluggable GUI; the company
 layout (pending, a path template in the config).
 
 ## Rules

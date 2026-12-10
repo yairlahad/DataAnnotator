@@ -78,13 +78,15 @@ function drawBox(a, selected) {
 }
 
 function tag(text, x, y, color) {
-  // A small filled label above a box.
-  ctx.font = "11px -apple-system, Segoe UI, sans-serif";
-  const w = ctx.measureText(text).width + 8;
-  ctx.fillStyle = color;
+  // A small label above a box: white on dark so it reads on bright orchards, with a stripe in the box's colour.
+  ctx.font = "600 11px -apple-system, Segoe UI, sans-serif";
+  const w = ctx.measureText(text).width + 10;
+  ctx.fillStyle = "rgba(20, 20, 20, 0.8)";
   ctx.fillRect(x, y - 16, w, 16);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y - 16, 3, 16);
   ctx.fillStyle = "#fff";
-  ctx.fillText(text, x + 4, y - 4);
+  ctx.fillText(text, x + 6, y - 4);
 }
 
 export function edgesAt(sx, sy) {

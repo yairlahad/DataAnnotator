@@ -4,16 +4,17 @@ lists it under Data.
 Each image's meta is gathered from three settings of its source, later ones adding to earlier ones:
     meta        the same values for every image, e.g. {fruit: oranges, scene: day}
     path_meta   values read from the levels of its source path, e.g. "{company}/{farm}/{field}/{date}"
+    name_meta   values read from the parts of its source file name, e.g. "vid_*_{time}_*" for vid_261027_184323_C.avi
     lookups     values found from another field, e.g. {country: {from: company, values: {LDC: brazil}}}
 and the source itself (where the image came from) is kept under "source".
 """
 
 
-def path_fields(template, path):
-    """Values read from a source path by a template of its first levels: {name} keeps that level under name, * skips
-    it, levels past the template are ignored."""
+def path_fields(template, path, sep="/"):
+    """Values read from a source path (or a name) by a template of its first levels, split by sep: {name} keeps that
+    level under name, * skips it, levels past the template are ignored."""
     fields = {}
-    for want, got in zip(template.strip("/").split("/"), path.strip("/").split("/")):
+    for want, got in zip(template.strip(sep).split(sep), path.strip(sep).split(sep)):
         if want.startswith("{") and want.endswith("}"):
             fields[want[1:-1]] = got
     return fields
@@ -29,7 +30,10 @@ def looked_up(fields, lookups):
     return found
 
 
-def of(source, meta=None, path_meta="", lookups=None):
+def of(source, meta=None, path_meta="", lookups=None, name_meta=""):
     """An image's meta from its source (where it came from) and its source's meta settings."""
-    fields = {**(meta or {}), **path_fields(path_meta, source.get("path", ""))}
+    path = source.get("path", "")
+    stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    fields = {**(meta or {}), **path_fields(path_meta, path),
+              **(path_fields(name_meta, stem, "_") if name_meta else {})}
     return {**fields, **looked_up(fields, lookups or {}), "source": source}

@@ -19,8 +19,5 @@ class Project(Protocol):
     def records(self):
         """Every record of the project."""
 
-    def delete(self, image_id):
-        """Drop one image's record (the image file itself is left alone)."""
-
     def has(self, image_id):
         """True when the image is already in the project."""

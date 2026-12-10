@@ -28,10 +28,6 @@ class LocalWorkspace:
         """Every record, ordered by image id."""
         return [from_dict(json.loads(p.read_text())) for p in sorted(self.path.glob("*.json"))]
 
-    def delete(self, image_id):
-        """Drop one image's record file; the image file itself is left alone."""
-        self.file(image_id).unlink()
-
     def has(self, image_id):
         """True when the image is already in the project."""
         return self.file(image_id).exists()

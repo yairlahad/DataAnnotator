@@ -42,9 +42,10 @@ export function restore(i) {
 }
 
 export function complete() {
-  // Finish the image: approve the boxes still unchecked and mark it done. Stays on it; moving on is up to you.
+  // Finish the image: approve the boxes still unchecked or adjusted and mark it done (who adjusted a box stays on it).
+  // Stays on it; moving on is up to you.
   change(() => {
-    S.rec.annotations.forEach(a => { if (a.status === "auto") a.status = "accepted"; });
+    S.rec.annotations.forEach(a => { if (a.status === "auto" || a.status === "edited") a.status = "accepted"; });
     S.rec.status = "done";
   });
 }

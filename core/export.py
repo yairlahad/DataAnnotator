@@ -21,13 +21,23 @@ def kept(record, classes, statuses):
     return [a for a in record.annotations if a.label in classes and a.status in statuses]
 
 
+def unfinished(records):
+    """The images still in review (not done, not deleted): export waits until there are none."""
+    return [r for r in records if r.status not in ("done", "deleted")]
+
+
 def run(records, exporters, classes, statuses, layout, part, out_root):
-    """out_root/<folder>/ with the images and their label files; out_root must be new, so no stale files stay."""
+    """out_root/<folder>/ with the images and their label files; out_root must be new, so no stale files stay.
+    Only a finished project is exported: ValueError while any image is still in review."""
+    records = list(records)
+    if left := unfinished(records):
+        raise ValueError(f"{len(left)} of {len(records)} images are not done yet; complete them in the GUI first")
     out_root = Path(out_root)
     out_root.mkdir(parents=True)
     groups = defaultdict(list)
     for r in records:
-        groups[folder(layout, r, part)].append(r)
+        if r.status != "deleted":
+            groups[folder(layout, r, part)].append(r)
     for sub, group in groups.items():
         out_dir = out_root / sub
         out_dir.mkdir(parents=True, exist_ok=True)

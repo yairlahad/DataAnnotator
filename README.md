@@ -9,7 +9,7 @@ in training formats into the company layout. Boxes today; masks can join later.
    CVAT dataset to fix), with what each image is (farm, country, date ...) read from its source.
 2. **Annotate**: a model (Grounding DINO today) draws boxes from a text prompt such as "orange".
 3. **Review**: in the browser, fix what the model got wrong and approve the rest ([gui/README.md](gui/README.md)).
-4. **Export**: the approved boxes, as COCO and / or YOLO, into the company layout.
+4. **Export**: once every image is done, the approved boxes, as COCO and / or YOLO, into the company layout.
 
 Each step's work is saved in the project, so steps can be re-run, and people can stop and continue at any time.
 

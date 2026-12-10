@@ -20,7 +20,7 @@ project:
 source:
   path: /path/to/images             # a folder, or a MinIO console link in quotes (login: MINIO_HANGAR_USER / _PASSWORD)
   media: images                    # images | video
-  cache: cache                     # MinIO downloads and video frames; records point here, keep it
+  cache: ./cache                   # folder for MinIO downloads and video frames; records point here, keep it
   # Given to every image it brings: describes the data, one key per level of the export layout.
   meta:
     fruit: oranges
@@ -33,8 +33,9 @@ source:
 #   frame_step: 10                 # keep every 10th frame
 #   include: "*_C.avi"            # only files with a matching name (here the colour video)
 #   path_meta: "{company}/{farm}/{field}/{date}"   # meta from the path's levels; * skips a level
+#   name_meta: "vid_*_{time}_*"   # meta from the file name's parts split by _, e.g. the start time of vid_261027_184323_C
 #   lookups:                       # meta found from another field (see core/meta.py)
-#     country: {from: company, values: {LDC: brazil}}
+#     country: {from: company, values: {LDC: brazil, Rivoira: italy, Mesfruits: france}}
 # An annotated dataset to fix instead:
 #   path: /data/oranges_coco
 #   annotations: coco              # yolo | coco | cvat_xml
@@ -48,6 +49,7 @@ annotator:
   name: grounding_dino
   model: IDEA-Research/grounding-dino-base   # or -tiny: faster, less exact
   text_threshold: 0.25
+  confidence: 0.35                # boxes scoring below this count as unsure; doubt = share of unsure boxes
   prompts:                        # per class: the text the model looks for, and the lowest score it keeps
     orange: {prompt: orange, threshold: 0.35}
 

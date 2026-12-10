@@ -45,6 +45,7 @@ export async function loadQueue() {
 export async function open(id) {
   // Show one image with its boxes, fitted to the window; the address keeps it, so a reload opens it again.
   S.rec = await api(`/images/${id}`);
+  if ((S.rec.status === "deleted") !== (S.filter === "deleted")) S.filter = S.rec.status === "deleted" ? "deleted" : "all";  // its row in view
   history.replaceState(null, "", `#${id}`);
   S.sel = -1; S.undo = []; S.redo = []; S.list = null;
   S.img = new Image();

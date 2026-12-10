@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 
-from core import annotate, export, fetch, plugins
+from core import annotate, export, fetch, plugins, review
 
 HERE = Path(__file__).parent
 CONFIG_ENV = "DATAANNOTATOR_CONFIG"  # tells the reloading GUI server which project to serve
@@ -29,7 +29,7 @@ def load_config(path):
 def cmd_fetch(cfg):
     """Fetch step from the config; the source's meta settings (core/meta.py) describe every image it brings."""
     source = dict(cfg["source"])
-    meta_settings = {k: source.pop(k) for k in ("meta", "path_meta", "lookups") if k in source}
+    meta_settings = {k: source.pop(k) for k in ("meta", "path_meta", "name_meta", "lookups") if k in source}
     added, refreshed = fetch.run(plugins.create("projects", cfg["project"]), meta_settings, **source)
     print(f"added {added} images" + (f", meta refreshed on {refreshed}" if refreshed else ""))
 
@@ -41,19 +41,27 @@ def check_prompts(cfg):
         raise SystemExit(f"annotator prompts {sorted(unknown)} are not in classes {cfg['classes']}")
 
 
+def annotator_settings(cfg):
+    """The annotator's settings for its create(): confidence is left out, as review uses it, not the model."""
+    return {k: v for k, v in cfg["annotator"].items() if k != "confidence"}
+
+
 def cmd_annotate(cfg):
     """Annotate step from the config."""
     check_prompts(cfg)
-    images, boxes = annotate.run(plugins.create("annotators", cfg["annotator"]), plugins.create("projects", cfg["project"]))
+    images, boxes = annotate.run(plugins.create("annotators", annotator_settings(cfg)), plugins.create("projects", cfg["project"]))
     print(f"annotated {images} images, {boxes} boxes added")
 
 
 def cmd_export(cfg):
-    """Export step from the config."""
+    """Export step from the config; stops when an image is not done yet."""
     e = cfg["export"]
-    out = export.run(plugins.create("projects", cfg["project"]).records(),
-                     [plugins.create("exporters", {"name": f}) for f in e["formats"]],
-                     list(cfg["classes"]), e["statuses"], e.get("layout", ""), e.get("part", "pool"), e["out"])
+    try:
+        out = export.run(plugins.create("projects", cfg["project"]).records(),
+                         [plugins.create("exporters", {"name": f}) for f in e["formats"]],
+                         list(cfg["classes"]), e["statuses"], e.get("layout", ""), e.get("part", "pool"), e["out"])
+    except ValueError as err:
+        raise SystemExit(f"not exported: {err}")
     print(f"exported to {out}")
 
 
@@ -61,8 +69,10 @@ def gui_app():
     """The review GUI over the project named by CONFIG_ENV; the reviewer is the config's user, else the login name."""
     from gui.server import create_app
     cfg = load_config(os.environ[CONFIG_ENV])
-    about = {"name": cfg["name"], "source": cfg["source"].get("path", ""), "path": cfg["project"].get("path", "")}
-    return create_app(plugins.create("projects", cfg["project"]), list(cfg["classes"]), cfg.get("user") or getpass.getuser(), about)
+    about = {"name": cfg["name"], "source": cfg["source"].get("path", ""),
+             "media": cfg["source"].get("media", "images"), "path": cfg["project"].get("path", "")}
+    return create_app(plugins.create("projects", cfg["project"]), list(cfg["classes"]), cfg.get("user") or getpass.getuser(), about,
+                      cfg["annotator"].get("confidence", review.CONFIDENCE))
 
 
 def cmd_serve(cfg, config_path):

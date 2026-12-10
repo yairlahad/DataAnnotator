@@ -3,29 +3,30 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 
 DONE_LAST = -1.0  # doubt of an image a human marked done: always at the end of the queue
+CONFIDENCE = 0.35  # default: model boxes scoring at least this are taken as likely right
 
 
-def doubt(record):
-    """How much an image needs a look, 0..1: 1 - the lowest score not reviewed yet; 1 when it has no boxes at all
-    (fruit may have been missed); 0 when every box is reviewed."""
-    if record.status == "done":
+def doubt(record, confidence=CONFIDENCE):
+    """How much an image needs a look, 0..1: the share of its boxes not reviewed yet that score below confidence;
+    1 when it has no boxes at all (fruit may have been missed); 0 when every box is reviewed."""
+    if record.status in ("done", "deleted"):
         return DONE_LAST
     pending = [a.score for a in record.annotations if a.status == "auto"]
     if pending:
-        return 1 - min(pending)
+        return sum(s < confidence for s in pending) / len(pending)
     return 1.0 if not record.annotations else 0.0
 
 
 def state(record):
-    """Where an image is: "new" (no human change yet), "editing" (a human changed something) or "done"."""
-    if record.status == "done":
-        return "done"
+    """Where an image is: "new" (no human change yet), "editing" (a human changed something), "done" or "deleted"."""
+    if record.status in ("done", "deleted"):
+        return record.status
     return "editing" if any(a.changed_by for a in record.annotations) else "new"
 
 
-def queue(records):
+def queue(records, confidence=CONFIDENCE):
     """Records ordered by doubt, most doubtful first."""
-    return sorted(records, key=doubt, reverse=True)
+    return sorted(records, key=lambda r: doubt(r, confidence), reverse=True)
 
 
 def save(record, annotations, status, user):
@@ -44,6 +45,26 @@ def save(record, annotations, status, user):
         log(record, user, now[:10], len(changed), completed)
     record.annotations, record.status = annotations, status
     return record
+
+
+def delete(record, user):
+    """Take the image out of review and export, keeping its record, boxes and history so it can be restored and
+    fetch does not bring it back; the history says who deleted it and when."""
+    record.status = "deleted"
+    record.history.append(event(user, "deleted"))
+    return record
+
+
+def restore(record, user):
+    """A deleted image back in review, as it was; the history says who restored it."""
+    record.status = "todo"
+    record.history.append(event(user, "restored"))
+    return record
+
+
+def event(user, what):
+    """A history entry for something done to the whole image, e.g. "deleted"."""
+    return {"by": user, "day": datetime.now(timezone.utc).date().isoformat(), "boxes": 0, "completed": False, "event": what}
 
 
 def reshaped(new, old):

@@ -10,10 +10,21 @@ DONE = ".done"  # written once every frame of a video is saved, so the next run 
 
 
 def read(root, cache="cache", frame_step=10, include="*"):
-    """Every frame_step-th frame of every video whose name matches include, unlabelled, with its frame number."""
+    """Every frame_step-th frame of every video whose name matches include, unlabelled, with its frame number and
+    what the video is (frames per second, frame count, the step kept)."""
     for video in files_under(root, SUFFIXES, include):
+        about = {**video_info(video), "frame_step": frame_step}
         for frame, image in frames(video, frames_dir(video, cache), frame_step):
-            yield image, [], video, {"frame": frame}
+            yield image, [], video, {"frame": frame, **about}
+
+
+def video_info(video):
+    """The video's frames per second and frame count, read from its header without decoding it."""
+    import cv2
+    cap = cv2.VideoCapture(str(video))
+    info = {"fps": round(cap.get(cv2.CAP_PROP_FPS), 3), "frames": int(cap.get(cv2.CAP_PROP_FRAME_COUNT))}
+    cap.release()
+    return info
 
 
 def frames_dir(video, cache):

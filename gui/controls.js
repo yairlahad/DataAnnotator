@@ -1,10 +1,10 @@
-// What keys and buttons do: the actions, and the buttons of the top bar and tool bar.
+// What keys and buttons do: the actions, and the buttons of the top bar, tool bar and image panel.
 import { $, S, keepPrefs } from "./state.js";
 import { api, loadQueue, open, save } from "./api.js";
 import { fit, render } from "./canvas.js";
 import { complete, nudge, redo, selectNext, setLabel, setStatus, setTool, undo } from "./edit.js";
 import { actionFor, bindPanel, isOpen, openPanel, panelKey, useActions } from "./shortcuts.js";
-import { closeProject, projectOpen } from "./panels.js";
+import { closeProject, projectOpen, shownImages } from "./panels.js";
 
 function neighbour(delta) {
   // Id of the next / previous image in the image table, or undefined at its ends.
@@ -19,20 +19,30 @@ function step(delta) {
 }
 
 function goto(n) {
-  // Image number n of the list, 1-based.
-  const q = S.queue[Math.min(Math.max(n, 1), S.queue.length) - 1];
+  // Image number n of the table as filtered, 1-based.
+  const shown = shownImages(), q = shown[Math.min(Math.max(n, 1), shown.length) - 1];
   if (q) open(q.id);
 }
 
 async function deleteImage() {
-  // Remove the open image from the project after asking, then open its neighbour in the table.
+  // Take the open image out of review and export after asking, then open its neighbour in the table.
+  if (S.rec.status === "deleted") return;
   const name = S.rec.path.split("/").pop();
-  if (!confirm(`Delete ${name} from the project? Its boxes are lost; the image file itself is kept.`)) return;
+  if (!confirm(`Delete ${name}? It leaves review and export; the Deleted filter lists it, to restore it.`)) return;
   const next = neighbour(1) || neighbour(-1);
   await api(`/images/${S.rec.id}`, { method: "DELETE" });
   await loadQueue();
   if (next) open(next);
 }
+
+async function restoreImage() {
+  // Put the open deleted image back in review and stay on it.
+  await api(`/images/${S.rec.id}/restore`, { method: "POST" });
+  await loadQueue();
+  open(S.rec.id);
+}
+
+const unlessDeleted = fn => () => { if (S.rec.status !== "deleted") fn(); };  // no completing a deleted image
 
 export function showPrefs() {
   // Tool buttons lit as the view choices are.
@@ -56,7 +66,7 @@ const ACTIONS = {  // id -> group in the Shortcuts panel, label, default key, wh
   prev: act("Images", "Previous image", "d", () => step(-1)),
   next: act("Images", "Next image", "f", () => step(1)),
   save: act("Images", "Save", "ctrl+s", () => save()),
-  complete: act("Images", "Complete: approve unchecked boxes, mark image done", "a", complete),
+  complete: act("Images", "Complete: approve unchecked and adjusted boxes, mark image done", "a", unlessDeleted(complete)),
   deleteImage: act("Images", "Delete the image from the project", "shift+delete", deleteImage),
   undo: act("Images", "Undo", "ctrl+z", undo),
   redo: act("Images", "Redo", "ctrl+y", redo),
@@ -98,14 +108,16 @@ export function bindControls() {
   $("scores").onclick = ACTIONS.scores.run;
   $("undo").onclick = undo;
   $("redo").onclick = redo;
-  $("save").onclick = () => save();
-  $("complete").onclick = complete;
-  $("deleteImage").onclick = deleteImage;
+  $("current").addEventListener("click", e => {
+    if (e.target.id === "deleteImage") deleteImage();
+    else if (e.target.id === "complete") ACTIONS.complete.run();
+    else if (e.target.id === "restoreImage") restoreImage();
+  });
   $("help").onclick = openPanel;
   $("prev").onclick = () => step(-1);
   $("next").onclick = () => step(1);
   $("first").onclick = () => goto(1);
-  $("last").onclick = () => goto(S.queue.length);
+  $("last").onclick = () => goto(shownImages().length);
   $("slider").oninput = e => goto(+e.target.value);
   $("frame").onchange = e => goto(+e.target.value);
 }

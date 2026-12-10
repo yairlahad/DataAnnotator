@@ -40,8 +40,8 @@ class ImageRecord:
     height: int
     meta: dict = field(default_factory=dict)
     annotations: list = field(default_factory=list)
-    status: str = "todo"  # "todo" until a human marks the whole image done
-    history: list = field(default_factory=list)  # [{"by", "day", "boxes", "completed"}]: one entry per person per day
+    status: str = "todo"  # "todo" until a human marks the whole image "done"; "deleted" keeps it out of review and export
+    history: list = field(default_factory=list)  # [{"by", "day", "boxes", "completed"}]: one entry per person per day, plus "event" ones (deleted, restored)
 
 
 def to_dict(record):

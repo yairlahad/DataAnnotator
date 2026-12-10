@@ -5,33 +5,36 @@ import { fit, render, zoomTo } from "./canvas.js";
 import { restore } from "./edit.js";
 
 const TIPS = {
-  doubt: "How much work the image still needs.",
-  status: "Where the image stands: new, editing or done.",
+  doubt: "% of unchecked boxes the model is unsure of",
+  status: "Where the image stands: new, editing, done or deleted",
 };
 const COUNTS = {  // box review state -> name on the image panel, and what it means
   auto: ["Unchecked", "Boxes that nobody has looked at yet."],
-  edited: ["Adjusted", "Boxes a person modified."],
+  edited: ["Adjusted", "Boxes a person modified, not approved yet."],
   accepted: ["Approved", "Boxes a person confirmed (E per box / Complete for the image)."],
   rejected: ["Removed", "Boxes a person marked wrong."],
 };
 const stem = name => name.replace(/\.[^.]+$/, "");
-const STATUS_ORDER = { new: 0, editing: 1, done: 2 };
+const STATUS_ORDER = { new: 0, editing: 1, done: 2, deleted: 3 };
+const live = q => q.status !== "deleted";
 const SORT_KEYS = {  // table column -> the value it sorts by
   name: q => q.name, boxes: q => q.boxes, doubt: q => q.doubt, status: q => STATUS_ORDER[q.state],
 };
 
 export function renderPlayer() {
-  // Image number and slider in the top bar.
-  const n = S.queue.length, i = S.queue.findIndex(q => q.id === S.rec.id) + 1;
+  // Image number and slider in the top bar, over the images the table shows.
+  const shown = shownImages(), n = shown.length, i = shown.findIndex(q => q.id === S.rec.id) + 1;
   $("slider").max = n; $("slider").value = i;
   if (document.activeElement !== $("frame")) $("frame").value = i;
   $("fname").textContent = `${i} / ${n}`;
 }
 
 export function shownImages() {
-  // The image list after the All / Todo / Done filter and the search text, sorted by the clicked column if any.
+  // The image list after the All / Todo / Done / Deleted filter and the search text, sorted by the clicked column
+  // if any. Deleted images show only under Deleted.
   const text = S.search.toLowerCase();
-  const keep = q => S.filter === "all" || (S.filter === "done") === (q.status === "done");
+  const keep = q => S.filter === "deleted" ? !live(q)
+    : live(q) && (S.filter === "all" || (S.filter === "done") === (q.status === "done"));
   const rows = S.queue.filter(q => keep(q) && q.name.toLowerCase().includes(text));
   if (!S.sort) return rows;
   const key = SORT_KEYS[S.sort.col], dir = S.sort.dir;
@@ -52,8 +55,9 @@ function header(col, label, tip) {
 
 export function renderImages() {
   // The filter buttons with their counts, and the image table: name, boxes, doubt 0-100, status.
-  const todo = S.queue.filter(q => q.status !== "done").length, n = { all: S.queue.length, todo, done: S.queue.length - todo };
-  $("filters").innerHTML = ["all", "todo", "done"].map(f =>
+  const kept = S.queue.filter(live), done = kept.filter(q => q.status === "done").length;
+  const n = { all: kept.length, todo: kept.length - done, done, deleted: S.queue.length - kept.length };
+  $("filters").innerHTML = ["all", "todo", "done", "deleted"].map(f =>
     `<button class="${S.filter === f ? "on" : ""}" data-f="${f}">${f[0].toUpperCase() + f.slice(1)} <span>${n[f]}</span></button>`).join("");
   $("images").innerHTML = `<table><thead><tr>${header("name", "Name")}${header("boxes", "Boxes")}
       ${header("doubt", "Doubt", TIPS.doubt)}${header("status", "Status", TIPS.status)}</tr></thead><tbody>` +
@@ -61,12 +65,13 @@ export function renderImages() {
        <td>${stem(q.name)}</td><td>${q.boxes}</td><td>${doubtCell(q.doubt)}</td>
        <td><span class="state ${q.state}">${q.state}</span></td></tr>`).join("") +
     `</tbody></table>`;
+  if (S.rec) renderPlayer();
 }
 
 function doubtCell(d) {
   // Doubt as 0-100 in a bar: red high, amber middle, grey low; "-" when nothing is left to check.
   if (d <= 0) return `<span class="muted">-</span>`;
-  const v = Math.round(d * 100), c = v >= 70 ? "#ff4d4f" : v >= 30 ? "#faad14" : "#d9d9d9";
+  const v = Math.round(d * 100), c = v >= 70 ? "#ec6a6a" : v >= 30 ? "#faad14" : "#d9d9d9";
   return `<span class="meter"><i style="width:${v}%;background:${c}"></i><b>${v}</b></span>`;
 }
 
@@ -74,28 +79,44 @@ export function renderProject() {
   // The project's name in the top bar, and its menu: images, formats, sizes, where its images and work live, and
   // what the data is (every meta field, e.g. farm, date, drone, with its values).
   const p = S.cfg.project, uniq = xs => [...new Set(xs)].join(", ");
-  const done = S.queue.filter(q => q.status === "done").length;
+  const kept = S.queue.filter(live), done = kept.filter(q => q.status === "done").length, gone = S.queue.length - kept.length;
   $("projectName").textContent = p.name;
   const rows = [
-    ["Images", `${S.queue.length} (${done} done)`],
+    ["Images", `${kept.length} (${done} done${gone ? `, ${gone} deleted` : ""})`],
     ["Formats", uniq(S.queue.map(q => q.name.split(".").pop().toUpperCase()))],
     ["Sizes", uniq(S.queue.map(q => `${q.width} × ${q.height}`))],
-    ["Classes", S.cfg.classes.join(", ")],
     ["Source", uniq(S.queue.map(q => q.folder).filter(Boolean)) || p.source],
+    ...(p.media === "video" ? [["Duration", duration()]] : []),
     ["Saved in", p.path],
     ["Edited by", uniq(S.queue.flatMap(q => q.editors).sort()) || "nobody yet"],
   ];
-  const keys = [...new Set(S.queue.flatMap(q => Object.keys(q.meta ?? {})))];
-  const about = keys.map(k => [k[0].toUpperCase() + k.slice(1), uniq(S.queue.map(q => (q.meta ?? {})[k]).filter(v => v != null))]);
+  const keys = [...new Set(S.queue.flatMap(q => Object.keys(q.meta ?? {})))].filter(k => k !== "time");
+  const about = keys.map(k => k === "date" ? ["Date", uniq(S.queue.map(startOf).filter(Boolean))]
+    : [k[0].toUpperCase() + k.slice(1), uniq(S.queue.map(q => (q.meta ?? {})[k]).filter(v => v != null))]);
   const table = rs => `<table>${rs.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>`;
   $("projectCard").innerHTML = `<h2>${p.name}</h2>${table(rows)}${about.length ? `<h4>Data</h4>${table(about)}` : ""}`;
+}
+
+function duration() {
+  // How long the source videos run in all.
+  const videos = [...new Map(S.queue.filter(q => q.video).map(q => [q.video.path, q.video])).values()];
+  const secs = videos.reduce((s, v) => s + v.frames / v.fps, 0);
+  return secs >= 120 ? `${(secs / 60).toFixed(1)} min` : `${Math.round(secs)} s`;
+}
+
+function startOf(q) {
+  // An image's date with its start time when the meta has one (time "184323" -> "2026-10-27, starts at 18:43").
+  const { date, time } = q.meta ?? {};
+  const hhmm = /^\d{4,6}$/.test(time ?? "") ? `, starts at ${time.slice(0, 2)}:${time.slice(2, 4)}` : "";
+  return date ? date + hhmm : "";
 }
 
 export const projectOpen = () => $("projectMenu").classList.contains("on");
 export const closeProject = () => $("projectMenu").classList.remove("on");
 
 export function renderCurrent() {
-  // The open image: name, doubt, status, its boxes counted by review state (click one for the list), history.
+  // The open image: name, doubt, status, Delete and Complete (Restore when deleted), its boxes counted by review
+  // state (click one for the list), history.
   const r = S.rec, q = S.queue.find(x => x.id === r.id) || {}, count = st => r.annotations.filter(a => a.status === st).length;
   const name = r.path.split("/").pop();
   $("current").innerHTML = `
@@ -106,16 +127,21 @@ export function renderCurrent() {
       `<div class="count ${S.list === st ? "on" : ""}" data-st="${st}" data-tip="${tip}">
          <b style="color:${STATUS[st]}">${count(st)}</b><span>${label}</span></div>`).join("")}</div>
     ${S.list ? boxList(S.list) : ""}
-    ${r.history.length ? `<div class="meta"><a class="link" id="historyToggle">History (${r.history.length}) ${S.history ? "&#9652;" : "&#9662;"}</a></div>` : ""}
+    <div class="meta">${r.status === "deleted"
+      ? `<button class="secondary" id="restoreImage" title="Back in review, as it was">Restore</button>`
+      : `<button class="secondary danger" id="deleteImage" title="Take the image out of review and export (Shift+Delete); it can be restored">Delete</button>
+         <button class="primary" id="complete" title="Approve the unchecked and adjusted boxes and mark the image done (A)">Complete</button>`}
+      <a class="link" id="historyToggle">History (${r.history.length}) ${S.history ? "&#9652;" : "&#9662;"}</a></div>
     ${S.history ? historyList(r.history) : ""}`;
 }
 
 function historyList(history) {
   // Who worked on the image and when, newest first: one line per person per day.
+  if (!history.length) return `<div class="boxlist muted">Nobody has changed this image yet.</div>`;
   const day = d => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
   return `<div class="boxlist">${[...history].reverse().map(h => `<div class="histrow">
       <span>${h.by}</span><span class="muted">${day(h.day)}</span>
-      <span>${h.boxes} box${h.boxes === 1 ? "" : "es"}${h.completed ? ", completed" : ""}</span></div>`).join("")}</div>`;
+      <span>${h.event || `${h.boxes} box${h.boxes === 1 ? "" : "es"}${h.completed ? ", completed" : ""}`}</span></div>`).join("")}</div>`;
 }
 
 function boxList(status) {
