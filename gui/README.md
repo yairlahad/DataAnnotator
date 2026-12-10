@@ -3,7 +3,7 @@
 A page in the browser for checking the model's boxes and fixing them. The model does most of the work;
 you correct what it got wrong and approve the rest.
 
-    make serve CONFIG=configs/<project>.yaml      # then open http://localhost:8000
+    make serve <collection>      # then open http://localhost:8000
 
 ## How to use
 
@@ -16,14 +16,14 @@ you correct what it got wrong and approve the rest.
    - not a fruit: press Del to remove it;
    - a fruit was missed: press N and drag a new box around it.
 4. **Approve** a box with E, or press **Complete** when the image is right: every box still unchecked or
-   adjusted is approved and the image is marked done. Move on with F (next) or D (previous).
+   adjusted is approved and the image is marked done. Move on with → (next) or ← (previous).
 
 Every change is saved as you make it (Ctrl+S saves again). Undo and redo are on the left tool bar.
 
 ## What you see
 
 - **Box colours**: grey unchecked, orange adjusted by a person, green approved, red dashed removed.
-- **Project** (top left, next to the name): click it for the project's images, folders and who edited.
+- **Collection** (top left, next to the name): click it for the collection's images, folders and who edited.
 - **Image panel** (top right): the open image's name and status, Delete and Complete, and its boxes counted by colour.
   Click a count to list those boxes; removed boxes can be restored from there. Click the name to find it in the table.
   History shows who worked on the image and when: one line per person per day.
@@ -38,7 +38,7 @@ config's `user`, or else your computer login.
 
 ## Using another GUI
 
-This page talks to the project only through a small web API (`server.py`), so another tool can replace it
+This page talks to the collection only through a small web API (`server.py`), so another tool can replace it
 by using the same calls:
 
     GET  /api/config               classes and the reviewer's name

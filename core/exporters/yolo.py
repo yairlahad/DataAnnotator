@@ -1,19 +1,15 @@
-"""YOLO: a .txt per image next to it, one box per line "<class> <cx> <cy> <w> <h>" normalized to 0..1,
-and a data.yaml naming the classes."""
+"""YOLO: a .txt per image next to it, one box per line "<class> <cx> <cy> <w> <h>" normalized to 0..1; an image
+with no box gets an empty file. Class names are kept once by the dataset (e.g. its classes.json), not per folder."""
 from pathlib import Path
-
-import yaml
-
 
 
 class YoloExporter:
     def write(self, items, classes, out_dir):
-        """A .txt per image and data.yaml in out_dir."""
+        """A .txt per image in out_dir."""
         out_dir = Path(out_dir)
         for file_name, record, kept in items:
             lines = [line(classes.index(a.label), a.shape, record.width, record.height) for a in kept]
             (out_dir / file_name).with_suffix(".txt").write_text("".join(lines))
-        (out_dir / "data.yaml").write_text(yaml.safe_dump({"names": dict(enumerate(classes))}))
 
 
 def line(cls, box, width, height):

@@ -30,13 +30,13 @@ def annotate_one(annotator, record):
     return len(found)
 
 
-def run(annotator, project, every=50):
+def run(annotator, collection, every=50):
     """Annotate every image still "todo"; prints progress every `every` images. Returns (images, boxes added)."""
-    todo = [r for r in project.records() if r.status == "todo"]
+    todo = [r for r in collection.records() if r.status == "todo"]
     added = 0
     for n, r in enumerate(todo, 1):
         added += annotate_one(annotator, r)
-        project.save(r)
+        collection.save(r)
         if n % every == 0 or n == len(todo):
             print(f"{n}/{len(todo)} images, {added} boxes added", flush=True)
     return len(todo), added

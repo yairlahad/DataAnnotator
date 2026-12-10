@@ -1,4 +1,5 @@
 // Keyboard shortcuts: which key runs which action. Changed in the Shortcuts panel, kept in this browser.
+import { closeModal, isOpen as modalOpen, openModal } from "./modal.js";
 import { $ } from "./state.js";
 
 const STORE = "dataannotator.keys";
@@ -32,20 +33,16 @@ export function actionFor(e) {
   return Object.keys(keys).find(id => keys[id] === k);
 }
 
-export const isOpen = () => $("shortcuts").classList.contains("on");
+export const isOpen = () => modalOpen("shortcuts");
 
 export function openPanel() {
-  // Show the Shortcuts panel.
+  // Show the Shortcuts panel; closing it drops a key change half made.
   capturing = null;
-  $("shortcuts").classList.add("on");
+  openModal("shortcuts", () => { capturing = null; });
   renderPanel();
 }
 
-export function closePanel() {
-  // Hide the Shortcuts panel.
-  capturing = null;
-  $("shortcuts").classList.remove("on");
-}
+const closePanel = () => closeModal("shortcuts");
 
 export function panelKey(e) {
   // A key press while the panel is open: the new key for the action being changed, or Esc to cancel / close.
@@ -80,11 +77,10 @@ function renderPanel() {
 }
 
 export function bindPanel() {
-  // Clicks in the panel: pick a key to change, reset, or close by clicking outside.
+  // Clicks in the panel: pick a key to change, or reset (closing is the dialog's own, see modal.js).
   $("shortcuts").addEventListener("click", e => {
     const key = e.target.closest(".key");
-    if (e.target.id === "shortcuts") closePanel();
-    else if (e.target.id === "resetKeys") { localStorage.removeItem(STORE); useActions(actions); renderPanel(); }
+    if (e.target.id === "resetKeys") { localStorage.removeItem(STORE); useActions(actions); renderPanel(); }
     else if (key) { capturing = key.dataset.id; renderPanel(); }
   });
 }

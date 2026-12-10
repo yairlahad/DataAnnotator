@@ -1,0 +1,55 @@
+"""A collection in a local folder: <path>/<image id>.json per image."""
+import json
+import shutil
+from pathlib import Path
+
+from core.schema import from_dict, to_dict
+
+
+class LocalWorkspace:
+    def __init__(self, path):
+        self.path = Path(path)
+        self.read = {}  # record file -> (its modification time, its record): files unchanged are not read again
+
+    def file(self, image_id):
+        """Where an image's record is kept."""
+        return self.path / f"{image_id}.json"
+
+    def save(self, record):
+        """Write one image's record; a temp file and rename, so a crash never leaves half a file."""
+        self.path.mkdir(parents=True, exist_ok=True)
+        tmp = self.file(record.id).with_suffix(".tmp")
+        tmp.write_text(json.dumps(to_dict(record), indent=1))
+        tmp.replace(self.file(record.id))
+
+    def remove(self, image_id):
+        """Delete one image's record file."""
+        self.file(image_id).unlink(missing_ok=True)
+
+    def drop(self):
+        """Remove the folder of records; the images themselves stay where they are."""
+        shutil.rmtree(self.path, ignore_errors=True)
+
+    def load(self, image_id):
+        """One image's record."""
+        return from_dict(json.loads(self.file(image_id).read_text()))
+
+    def records(self):
+        """Every record, ordered by image id; only files changed since the last call are read again. Use load() for a
+        record you will change without saving."""
+        found = {}
+        for p in sorted(self.path.glob("*.json")):
+            mtime = p.stat().st_mtime_ns
+            known = self.read.get(p)
+            found[p] = known if known and known[0] == mtime else (mtime, from_dict(json.loads(p.read_text())))
+        self.read = found
+        return [r for _, r in found.values()]  # shared with the next call: change one only to save it
+
+    def has(self, image_id):
+        """True when the image is already in the collection."""
+        return self.file(image_id).exists()
+
+
+def create(path):
+    """A local collection in folder path."""
+    return LocalWorkspace(path)

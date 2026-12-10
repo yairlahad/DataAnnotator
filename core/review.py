@@ -47,18 +47,19 @@ def save(record, annotations, status, user):
     return record
 
 
-def delete(record, user):
+def delete(record, user, why="deleted"):
     """Take the image out of review and export, keeping its record, boxes and history so it can be restored and
-    fetch does not bring it back; the history says who deleted it and when."""
+    fetch does not bring it back; the history says who deleted it, when, why, and where it stood."""
+    record.history.append({**event(user, why), "was": record.status})
     record.status = "deleted"
-    record.history.append(event(user, "deleted"))
     return record
 
 
-def restore(record, user):
-    """A deleted image back in review, as it was; the history says who restored it."""
-    record.status = "todo"
-    record.history.append(event(user, "restored"))
+def restore(record, user, why="restored"):
+    """A deleted image back where it stood before (todo or done), boxes as they were; the history says who and why."""
+    was = next((h.get("was") for h in reversed(record.history) if "was" in h), "todo")
+    record.status = was if was != "deleted" else "todo"
+    record.history.append(event(user, why))
     return record
 
 

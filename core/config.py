@@ -1,0 +1,73 @@
+"""Collection configs: one YAML file per collection in configs/, read by every step and written by the GUI's New collection.
+
+A new collection copies configs/example.yaml (the model, its prompts, the export) and fills in only what the New collection
+form asks: its name, where the images are, what they are, the fruit, and pool or test.
+"""
+import re
+from pathlib import Path
+
+import yaml
+
+TEMPLATE = "example"  # the config every new collection starts from; not a collection itself
+FRUITS = {"oranges": "orange", "apples": "apple"}  # fruit -> the class its boxes get and the prompt the model looks for
+FLIGHT_VIDEO = {"include": "*_C.avi"}  # company flights: only the colour video (_D is depth)
+PER_SECOND = (3, 1, 0.5)  # the frame rates New collection offers, frames kept per second of video
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")  # a collection name that is safe as a file name
+
+
+def load(path):
+    """The config file as a dict; the collection is named after the file unless the config gives a name."""
+    with open(path) as f:
+        cfg = yaml.safe_load(f)
+    cfg.setdefault("name", Path(path).stem)
+    cfg["_file"] = str(path)  # where it was read from, so the collections next to it can be found
+    return cfg
+
+
+def names(folder):
+    """The collections with a config in folder, by name; the template is left out."""
+    return sorted(p.stem for p in Path(folder).glob("*.yaml") if p.stem != TEMPLATE)
+
+
+def new(folder, name, source, media, fruit, part, per_second=None):
+    """Write the config of a new collection from the template and return its path; per_second is the frame rate kept
+    from a video. ValueError for a bad name, a name already taken, or an unknown fruit."""
+    path = Path(folder) / f"{name}.yaml"
+    if not NAME.match(name):
+        raise ValueError("a collection name has letters, digits, _ . - only")
+    if path.exists():
+        raise ValueError(f"a collection named {name} already exists")
+    if fruit not in FRUITS:
+        raise ValueError(f"fruit must be one of {', '.join(FRUITS)}")
+    cfg = load(Path(folder) / f"{TEMPLATE}.yaml")
+    cfg.pop("_file")
+    label = FRUITS[fruit]
+    threshold = next(iter(cfg["annotator"]["prompts"].values())).get("threshold")
+    cfg.update(name=name, classes=[label])
+    cfg["collection"]["path"] = f"collections/{name}"
+    cfg["source"] = {"path": source, "media": media, "cache": cfg["source"].get("cache", "./cache"),
+                     **(FLIGHT_VIDEO if media == "video" else {}), "meta": {"fruit": fruit}}
+    if media == "video":
+        cfg["source"]["frames"] = {"per_second": float(per_second or PER_SECOND[0])}
+    cfg["annotator"]["prompts"] = {label: {"prompt": label, "threshold": threshold}}
+    cfg["export"].update(out=f"exports/{name}", part=part)
+    path.write_text(yaml.safe_dump(cfg, sort_keys=False))
+    return path
+
+
+def set_rate(folder, name, per_second):
+    """Pick a video collection's frames at a new rate per second (replacing an older every-Nth-frame setting); fetch
+    then adds the new frames and removes the ones no longer picked. ValueError for a collection of images."""
+    path = Path(folder) / f"{name}.yaml"
+    cfg = yaml.safe_load(path.read_text())
+    if cfg["source"].get("media") != "video":
+        raise ValueError("only a video collection has a frame rate")
+    cfg["source"].pop("frame_step", None)
+    cfg["source"]["frames"] = {"per_second": float(per_second)}
+    path.write_text(yaml.safe_dump(cfg, sort_keys=False))
+    return path
+
+
+def remove(folder, name):
+    """Delete a collection's config (its work is removed by its store, see core/collections)."""
+    (Path(folder) / f"{name}.yaml").unlink()

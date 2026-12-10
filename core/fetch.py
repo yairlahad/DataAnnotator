@@ -1,8 +1,9 @@
-"""Fetch: add the source's new images, with any annotations they already have, to the project.
+"""Fetch: add the source's new images, with any annotations they already have, to the collection.
 
 Where and what the images are is dataio's job (dataio/__init__.py); this step only turns each into a record.
 """
 import hashlib
+from pathlib import Path
 
 import dataio
 from dataio.formats import image_size
@@ -20,24 +21,43 @@ def to_annotation(a, made_by, status):
     return Annotation(a.label, Box(a.x, a.y, a.w, a.h), 1.0, made_by, status)
 
 
-def run(project, meta_settings, imported="auto", **source):
+def run(collection, meta_settings, user, imported="auto", in_use=frozenset(), **source):
     """Save a record for every new source image, with its meta (core/meta.py, from meta_settings); imported is the
     review status of annotations it already has (auto: check them, accepted: trust them). Images already there only
-    get their meta refreshed. Returns (added, refreshed)."""
+    get their meta refreshed. When the frame picking changed, frames of these videos no longer picked are removed,
+    record and frame file to free the space (unless in_use: files other collections still show). Returns counts: added,
+    refreshed, removed."""
     made_by = f"import:{source.get('annotations')}"
-    added = refreshed = 0
+    n = {"added": 0, "refreshed": 0, "removed": 0}
+    seen, videos = set(), set()
     for img in dataio.read(**source):
         rid = image_id(img.path)
+        seen.add(rid)
+        if "frame" in img.source:
+            videos.add(img.source.get("path"))
         full_meta = image_meta.of(img.source, **meta_settings)
-        if project.has(rid):
-            record = project.load(rid)
+        if collection.has(rid):
+            record = collection.load(rid)
             if record.meta != full_meta:
                 record.meta = full_meta
-                project.save(record)
-                refreshed += 1
+                collection.save(record)
+                n["refreshed"] += 1
             continue
         anns = [to_annotation(a, made_by, imported) for a in img.annotations]
         w, h = image_size(img.path)
-        project.save(ImageRecord(rid, str(img.path.resolve()), w, h, full_meta, anns))
-        added += 1
-    return added, refreshed
+        collection.save(ImageRecord(rid, str(img.path.resolve()), w, h, full_meta, anns))
+        n["added"] += 1
+    for record in collection.records():
+        src = record.meta.get("source", {})
+        if "frame" in src and src.get("path") in videos and record.id not in seen:
+            drop_frame(collection, record, in_use)
+            n["removed"] += 1
+    return n
+
+
+def drop_frame(collection, record, in_use):
+    """Remove a video frame no longer picked: its record, and its frame file unless another collection uses it (it is
+    cut again if a higher rate wants it)."""
+    collection.remove(record.id)
+    if record.path not in in_use:
+        Path(record.path).unlink(missing_ok=True)

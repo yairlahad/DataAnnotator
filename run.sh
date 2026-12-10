@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # DataAnnotator in a container: the same steps as make, with nothing to install but Docker.
 #
-#   ./run.sh fetch    configs/<project>.yaml
-#   ./run.sh annotate configs/<project>.yaml    uses the GPU when Docker can reach it
-#   ./run.sh serve    configs/<project>.yaml    then open http://localhost:8000
-#   ./run.sh export   configs/<project>.yaml
+#   ./run.sh fetch    configs/<collection>.yaml
+#   ./run.sh annotate configs/<collection>.yaml    uses the GPU when Docker can reach it
+#   ./run.sh serve    configs/<collection>.yaml    then open http://localhost:8000
+#   ./run.sh export   configs/<collection>.yaml
 #
 # The folders the config names are visible in the container at the same paths, so configs work as they are.
 set -euo pipefail

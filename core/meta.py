@@ -1,4 +1,4 @@
-"""Meta: what an image is (fruit, country, farm, date, ...). Export lays folders out by it; the GUI's project menu
+"""Meta: what an image is (fruit, country, farm, date, ...). Export lays folders out by it; the GUI's collection menu
 lists it under Data.
 
 Each image's meta is gathered from three settings of its source, later ones adding to earlier ones:
@@ -7,7 +7,15 @@ Each image's meta is gathered from three settings of its source, later ones addi
     name_meta   values read from the parts of its source file name, e.g. "vid_*_{time}_*" for vid_261027_184323_C.avi
     lookups     values found from another field, e.g. {country: {from: company, values: {LDC: brazil}}}
 and the source itself (where the image came from) is kept under "source".
+Images from MinIO follow the company's flight folders, so for them the three default to the constants below.
 """
+
+# How the company stores flights on MinIO, e.g. LDC/Monte.Belo.Farm/Orange.Valencia.415/2026-10-27/mpu-602/r433/3/10/
+# vid_261027_184323_C.avi (checked on the gcs-downloaded bucket, 2026-12-10: LDC, Mesfruits, Rivoira).
+MINIO_PATH = "{company}/{farm}/{field}/{date}/{unit}/{drone}/{flight}/{segment}"
+MINIO_NAME = "vid_*_{time}_*"  # the video's start time, e.g. 184323
+COUNTRIES = {"LDC": "brazil", "Rivoira": "italy", "Mesfruits": "france"}  # company -> country (RND mixes countries)
+MINIO_LOOKUPS = {"country": {"from": "company", "values": COUNTRIES}}
 
 
 def path_fields(template, path, sep="/"):
@@ -30,10 +38,15 @@ def looked_up(fields, lookups):
     return found
 
 
-def of(source, meta=None, path_meta="", lookups=None, name_meta=""):
-    """An image's meta from its source (where it came from) and its source's meta settings."""
+def of(source, meta=None, path_meta=None, lookups=None, name_meta=None):
+    """An image's meta from its source (where it came from) and its source's meta settings; a setting left out
+    falls back to the company's MinIO convention for MinIO images, else to nothing."""
+    minio = source.get("type") == "minio"
+    path_meta = path_meta if path_meta is not None else (MINIO_PATH if minio else "")
+    name_meta = name_meta if name_meta is not None else (MINIO_NAME if minio else "")
+    lookups = lookups if lookups is not None else (MINIO_LOOKUPS if minio else {})
     path = source.get("path", "")
     stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     fields = {**(meta or {}), **path_fields(path_meta, path),
               **(path_fields(name_meta, stem, "_") if name_meta else {})}
-    return {**fields, **looked_up(fields, lookups or {}), "source": source}
+    return {**fields, **looked_up(fields, lookups), "source": source}

@@ -1,4 +1,10 @@
-"""Videos in a folder, cut into every frame_step-th frame, saved once as PNG under <cache>/frames/."""
+"""Videos in a folder, cut into frames saved once as PNG under <cache>/frames/.
+
+Which frames are kept is the frame picking:
+    frame_step=10              every 10th frame
+    frames={per_second: 1}     a fixed rate: about 1 frame per second of video, whatever the video's fps
+(more ways, e.g. a few frames per scene, can join as other keys of frames).
+"""
 import hashlib
 from pathlib import Path
 
@@ -6,16 +12,23 @@ from dataio.formats import files_under
 
 SUFFIXES = {".mp4", ".avi", ".mkv", ".mov"}
 USES_CACHE = True  # its frames are written under the cache
-DONE = ".done"  # written once every frame of a video is saved, so the next run skips decoding it
 
 
-def read(root, cache="cache", frame_step=10, include="*"):
-    """Every frame_step-th frame of every video whose name matches include, unlabelled, with its frame number and
-    what the video is (frames per second, frame count, the step kept)."""
+def read(root, cache="cache", frame_step=10, include="*", frames=None):
+    """The picked frames of every video whose name matches include, unlabelled, with their frame number and what
+    the video is (frames per second, frame count, the step kept)."""
     for video in files_under(root, SUFFIXES, include):
-        about = {**video_info(video), "frame_step": frame_step}
-        for frame, image in frames(video, frames_dir(video, cache), frame_step):
-            yield image, [], video, {"frame": frame, **about}
+        info = video_info(video)
+        step = step_of(info["fps"], frame_step, frames or {})
+        for frame, image in cut_frames(video, frames_dir(video, cache), step, info["frames"]):
+            yield image, [], video, {"frame": frame, **info, "frame_step": step}
+
+
+def step_of(fps, frame_step, frames):
+    """How many frames apart the kept ones are: from a rate per second when frames gives one, else frame_step."""
+    if frames.get("per_second"):
+        return max(1, round(fps / frames["per_second"]))
+    return frame_step
 
 
 def video_info(video):
@@ -33,12 +46,12 @@ def frames_dir(video, cache):
     return Path(cache) / "frames" / f"{video.stem}_{key}"
 
 
-def frames(video, out, step):
-    """(frame number, PNG) of every step-th frame, cutting the video only the first time."""
-    done = out / f"{DONE}_{step}"
-    if not done.exists():
+def cut_frames(video, out, step, total):
+    """(frame number, PNG) of every step-th frame of a video of total frames, cutting it only when some are not on
+    disk yet (frames removed when a collection's frame rate dropped are cut again if needed)."""
+    wanted = range(0, total, step)
+    if not out.exists() or any(not (out / f"{n:06d}.png").exists() for n in wanted[:-1]):
         cut(video, out, step)
-        done.touch()
     numbered = ((int(p.stem), p) for p in sorted(out.glob("*.png")) if p.stem.isdigit())
     return [(n, p) for n, p in numbered if n % step == 0]
 

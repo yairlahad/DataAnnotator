@@ -1,6 +1,7 @@
 // The panels around the canvas: image number in the top bar, the open image's panel, the image table, tooltips.
 import { $, S, STATUS } from "./state.js";
-import { open } from "./api.js";
+import { api, open, restoreImage } from "./api.js";
+import { closeModal, isOpen, openModal } from "./modal.js";
 import { fit, render, zoomTo } from "./canvas.js";
 import { restore } from "./edit.js";
 
@@ -63,7 +64,8 @@ export function renderImages() {
       ${header("doubt", "Doubt", TIPS.doubt)}${header("status", "Status", TIPS.status)}</tr></thead><tbody>` +
     shownImages().map(q => `<tr class="img ${S.rec && q.id === S.rec.id ? "cur" : ""}" data-id="${q.id}">
        <td>${stem(q.name)}</td><td>${q.boxes}</td><td>${doubtCell(q.doubt)}</td>
-       <td><span class="state ${q.state}">${q.state}</span></td></tr>`).join("") +
+       <td>${q.state === "deleted" ? `<button class="restoreRow" data-id="${q.id}" title="Back in review">Restore</button>`
+         : `<span class="state ${q.state}">${q.state}</span>`}</td></tr>`).join("") +
     `</tbody></table>`;
   if (S.rec) renderPlayer();
 }
@@ -75,44 +77,54 @@ function doubtCell(d) {
   return `<span class="meter"><i style="width:${v}%;background:${c}"></i><b>${v}</b></span>`;
 }
 
-export function renderProject() {
-  // The project's name in the top bar, and its menu: images, formats, sizes, where its images and work live, and
-  // what the data is (every meta field, e.g. farm, date, drone, with its values).
-  const p = S.cfg.project, uniq = xs => [...new Set(xs)].join(", ");
-  const kept = S.queue.filter(live), done = kept.filter(q => q.status === "done").length, gone = S.queue.length - kept.length;
-  $("projectName").textContent = p.name;
+const SOURCE_TAGS = { minio: "MinIO", local: "Local" };  // source type -> its tag in the collection menu
+
+export function renderCollection() {
+  // The collection's name in the top bar, and its menu from what the server says it holds (S.about): images,
+  // formats, sizes, where its images and work live, its videos' length and segments, and every other meta field.
+  const p = S.cfg.collection, a = S.about, join = xs => xs.join(", ");
+  $("collectionName").textContent = p.name;
+  if (!a) return;
+  const length = a.seconds >= 120 ? `${(a.seconds / 60).toFixed(1)} min` : `${Math.round(a.seconds)} s`;
+  const hhmm = t => /^\d{4,6}$/.test(t) ? `${t.slice(0, 2)}:${t.slice(2, 4)}` : t;
   const rows = [
-    ["Images", `${kept.length} (${done} done${gone ? `, ${gone} deleted` : ""})`],
-    ["Formats", uniq(S.queue.map(q => q.name.split(".").pop().toUpperCase()))],
-    ["Sizes", uniq(S.queue.map(q => `${q.width} × ${q.height}`))],
-    ["Source", uniq(S.queue.map(q => q.folder).filter(Boolean)) || p.source],
-    ...(p.media === "video" ? [["Duration", duration()]] : []),
+    ["Images", `${a.images} (${a.done} done${a.deleted ? `, ${a.deleted} deleted` : ""})`],
+    ["Formats", join(a.formats)],
+    ["Resolutions", join(a.sizes)],
+    ["Source", a.folders.map(f => `<span class="tag">${SOURCE_TAGS[f.type] || f.type || "?"}</span>` +
+       (/^https?:/.test(p.source) ? linkTo(p.source, f.folder) : pathToggle(f.folder))).join("<br>") || p.source],
+    ...(p.media === "video" ? [["Duration", length], ["Frame picking", `fixed rate, ${join(a.per_second)} per second`]] : []),
     ["Saved in", p.path],
-    ["Edited by", uniq(S.queue.flatMap(q => q.editors).sort()) || "nobody yet"],
+    ["Edited by", join(a.editors) || "nobody yet"],
   ];
-  const keys = [...new Set(S.queue.flatMap(q => Object.keys(q.meta ?? {})))].filter(k => k !== "time");
-  const about = keys.map(k => k === "date" ? ["Date", uniq(S.queue.map(startOf).filter(Boolean))]
-    : [k[0].toUpperCase() + k.slice(1), uniq(S.queue.map(q => (q.meta ?? {})[k]).filter(v => v != null))]);
+  const segments = a.segments.map(s => `${s.segment !== "" ? `${s.segment}` : "video"}${s.time ? ` starts ${hhmm(s.time)}` : ""}`);
+  const data = Object.entries(a.data).map(([k, vs]) => [k[0].toUpperCase() + k.slice(1), join(vs)]);
+  if (segments.length) data.push(["Segments", segments.join("<br>")]);
   const table = rs => `<table>${rs.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>`;
-  $("projectCard").innerHTML = `<h2>${p.name}</h2>${table(rows)}${about.length ? `<h4>Data</h4>${table(about)}` : ""}`;
+  $("collectionCard").innerHTML = `<a class="link back" href="/">&#8592; All collections</a><h2>${p.name}</h2>${table(rows)}${data.length ? `<h4>Data</h4>${table(data)}` : ""}`;
 }
 
-function duration() {
-  // How long the source videos run in all.
-  const videos = [...new Map(S.queue.filter(q => q.video).map(q => [q.video.path, q.video])).values()];
-  const secs = videos.reduce((s, v) => s + v.frames / v.fps, 0);
-  return secs >= 120 ? `${(secs / 60).toFixed(1)} min` : `${Math.round(secs)} s`;
+function linkTo(url, folder) {
+  // A web source (e.g. a MinIO console link): its folder's last two levels, opening the link in a new tab.
+  const parts = folder.split("/"), short = parts.length > 2 ? "…/" + parts.slice(-2).join("/") : folder;
+  return `<a class="path" href="${url}" target="_blank" title="${url}">${short}</a>`;
 }
 
-function startOf(q) {
-  // An image's date with its start time when the meta has one (time "184323" -> "2026-10-27, starts at 18:43").
-  const { date, time } = q.meta ?? {};
-  const hhmm = /^\d{4,6}$/.test(time ?? "") ? `, starts at ${time.slice(0, 2)}:${time.slice(2, 4)}` : "";
-  return date ? date + hhmm : "";
+function pathToggle(path) {
+  // A long path shown by its last two folders; a click opens it in full to the right (scroll sideways), again closes it.
+  const parts = path.split("/"), short = parts.length > 2 ? "…/" + parts.slice(-2).join("/") : path;
+  return `<span class="path" data-short="${short}" data-full="${path}" title="Click to show the whole path">${short}</span>`;
 }
 
-export const projectOpen = () => $("projectMenu").classList.contains("on");
-export const closeProject = () => $("projectMenu").classList.remove("on");
+async function openMenu() {
+  // Ask the server what the collection holds, then show the menu.
+  S.about = await api("/about");
+  renderCollection();
+  openModal("collectionMenu");
+}
+
+export const collectionOpen = () => isOpen("collectionMenu");
+export const closeCollection = () => closeModal("collectionMenu");
 
 export function renderCurrent() {
   // The open image: name, doubt, status, Delete and Complete (Restore when deleted), its boxes counted by review
@@ -205,8 +217,9 @@ export function bindPanels() {
     else if (row) pickRow(+row.dataset.i);
   });
   $("images").addEventListener("click", e => {
-    const th = e.target.closest("th[data-sort]"), r = e.target.closest(".img");
-    if (th) { S.sort = nextSort(th.dataset.sort); renderImages(); }
+    const th = e.target.closest("th[data-sort]"), r = e.target.closest(".img"), back = e.target.closest(".restoreRow");
+    if (back) restoreImage(back.dataset.id);
+    else if (th) { S.sort = nextSort(th.dataset.sort); renderImages(); }
     else if (r) open(r.dataset.id);
   });
   $("filters").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { S.filter = b.dataset.f; renderImages(); } });
@@ -216,6 +229,13 @@ export function bindPanels() {
     if (e.key === "Escape") { e.target.value = S.search = ""; renderImages(); e.target.blur(); }
   });
   document.addEventListener("mousemove", showTip);
-  $("projectName").addEventListener("click", () => { renderProject(); $("projectMenu").classList.add("on"); });
-  $("projectMenu").addEventListener("click", e => { if (e.target.id === "projectMenu") closeProject(); });
+  $("collectionName").addEventListener("click", openMenu);
+  $("collectionMenu").addEventListener("click", e => {
+    const path = e.target.closest("span.path");
+    if (path) {
+      const open = path.classList.toggle("open");
+      path.textContent = open ? path.dataset.full : path.dataset.short;
+      path.title = open ? "Click to shorten" : "Click to show the whole path";
+    }
+  });
 }

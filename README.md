@@ -1,44 +1,44 @@
 # DataAnnotator
 
-Label images fast: a model draws the boxes, a person checks and fixes them, and the result is exported
-in training formats into the company layout. Boxes today; masks can join later.
+DataAnnotator makes annotations for training data from images or videos. A model annotates every object you name
+(e.g. "orange"), you check and fix its work in the browser, and the result is exported in training formats into the
+company's folder layout. Boxes today; segmentation masks later.
 
 ## How it works
 
-1. **Fetch**: bring images into a project from a folder or MinIO (images, videos cut into frames, or a COCO / YOLO /
+1. **Fetch**: bring images into a collection from a folder or MinIO (images, videos cut into frames, or a COCO / YOLO /
    CVAT dataset to fix), with what each image is (farm, country, date ...) read from its source.
 2. **Annotate**: a model (Grounding DINO today) draws boxes from a text prompt such as "orange".
 3. **Review**: in the browser, fix what the model got wrong and approve the rest ([gui/README.md](gui/README.md)).
 4. **Export**: once every image is done, the approved boxes, as COCO and / or YOLO, into the company layout.
 
-Each step's work is saved in the project, so steps can be re-run, and people can stop and continue at any time.
+Each step's work is saved in the collection, so steps can be re-run, and people can stop and continue at any time.
 
-## Run
+## Getting started
 
-    make setup                                    # once
-    make fetch    CONFIG=<project>
-    make annotate CONFIG=<project>
-    make serve    CONFIG=<project>   # then open http://localhost:8000
-    make export   CONFIG=<project>
+1. **Get the code**
 
-To fetch a flight from MinIO, copy the folder's URL from the MinIO web console into the config's `source.path`
-(see [configs/flight.yaml](configs/flight.yaml)). The login is read from
-`.env` once: `cp .env.example .env`, then fill in the user and password.
+       git clone https://github.com/yairlahad/DataAnnotator.git && cd DataAnnotator
 
-Or in a container, with nothing to install but Docker:
+2. **Install** (once; installs uv if missing, then Python 3.12 and the libraries)
 
-    ./run.sh fetch    configs/<project>.yaml      # same for annotate, serve, export
+       make setup
 
-The first run builds the image (a few minutes). The model uses the GPU when Docker can reach it
-(NVIDIA container toolkit), else the CPU.
+3. **Describe your collection** in one YAML file: which images to use, what to label, and where the results go.
+   Start from the example:
 
-## A project
+       cp configs/example.yaml configs/<collection>.yaml
 
-A project is one config file: where the images come from, the classes, the model and its prompts,
-where the work is kept and how the export is laid out. Start from [configs/example.yaml](configs/example.yaml).
+4. **MinIO login** (only for images on MinIO): `cp .env.example .env`, then fill in the user and password.
+   For `source.path`, copy the folder's URL from the MinIO web console.
 
-## Swapping parts
+5. **Run the steps**, or run `make serve` and press **New collection** at http://localhost:8000 (it fetches and annotates
+   for you)
 
-Where images come from ([dataio/](dataio/__init__.py)), where work is kept, which model annotates and which formats are written are each
-one small file, picked by name in the config. Adding one (a cloud bucket, a database, another model, the
-company format) is adding a file; nothing else changes. See [core/__init__.py](core/__init__.py).
+       make fetch    <collection>   # bring the images in
+       make annotate <collection>   # the model draws boxes
+       make serve    <collection>   # review at http://localhost:8000
+       make export   <collection>   # when every image is done
+
+Or with only Docker installed: `./run.sh fetch configs/<collection>.yaml` (same for annotate, serve, export).
+The model uses the GPU when one is reachable, else the CPU.

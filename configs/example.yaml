@@ -1,8 +1,8 @@
-# A project: one batch of images you want labeled, described in one file.
+# A collection: one batch of images you want labeled, described in one file.
 #
-# How it flows, one command each (make <command> CONFIG=<project>, for configs/<project>.yaml):
+# How it flows, one command each (make <command> <collection>, for configs/<collection>.yaml):
 #   1. fetch     bring the images in (a folder, a MinIO flight, a video cut into frames, or a labeled
-#                dataset to fix) and save a record for each in the project.
+#                dataset to fix) and save a record for each in the collection.
 #   2. annotate  a model draws the boxes it finds on every image.
 #   3. serve     open the review GUI in your browser: accept, fix, delete or add boxes.
 #   4. export    write the approved boxes as training files (COCO / YOLO) into the layout.
@@ -12,9 +12,9 @@
 
 # Where your labeling work is saved while you work on it: every image's boxes and review state.
 # You can stop and continue any time; export is made from here.
-project:
+collection:
   name: local
-  path: projects/example          # one JSON file per image
+  path: collections/example          # one JSON file per image
 
 # Where the images come from (used by fetch).
 source:
@@ -32,16 +32,15 @@ source:
 #   media: video
 #   frame_step: 10                 # keep every 10th frame
 #   include: "*_C.avi"            # only files with a matching name (here the colour video)
-#   path_meta: "{company}/{farm}/{field}/{date}"   # meta from the path's levels; * skips a level
-#   name_meta: "vid_*_{time}_*"   # meta from the file name's parts split by _, e.g. the start time of vid_261027_184323_C
-#   lookups:                       # meta found from another field (see core/meta.py)
-#     country: {from: company, values: {LDC: brazil, Rivoira: italy, Mesfruits: france}}
+#   (company, farm, field, date, drone, flight, start time and country come from the MinIO path: core/meta.py)
+# A local folder can describe itself the same way (see core/meta.py):
+#   path_meta: "{company}/{farm}/{date}"   # meta from the path's levels; * skips a level
 # An annotated dataset to fix instead:
 #   path: /data/oranges_coco
 #   annotations: coco              # yolo | coco | cvat_xml
 #   imported: auto                 # auto: check its boxes in review; accepted: trust them
 
-# The labels of this project, in export order (class 0, 1, ...). The GUI and export use them.
+# The labels of this collection, in export order (class 0, 1, ...). The GUI and export use them.
 classes: [orange]
 
 # The model that draws boxes (used by annotate).
@@ -51,11 +50,10 @@ annotator:
   text_threshold: 0.25
   confidence: 0.35                # boxes scoring below this count as unsure; doubt = share of unsure boxes
   prompts:                        # per class: the text the model looks for, and the lowest score it keeps
-    orange: {prompt: orange, threshold: 0.35}
+    orange: {prompt: orange, threshold: 0.2}   # 0.35 misses small fruit; 0.15 adds leaves
 
 export:
   out: exports/example            # must not exist yet
   formats: [coco, yolo]
   part: pool                      # dataset split the images go to (pool: not split yet)
-  statuses: [accepted, edited]    # review states that go out
-  layout: "{fruit}/{part}/{country}/{scene}"   # placeholder until the company layout arrives
+  layout: "{fruit}/{part}"        # placeholder until the company layout arrives

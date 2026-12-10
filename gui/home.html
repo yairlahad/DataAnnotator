@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DataAnnotator - collections</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="home">
+<div id="top">
+  <div id="brand">DataAnnotator</div>
+  <div class="spacer"></div>
+  <button class="primary" id="newCollection">New collection</button>
+</div>
+
+<main id="homeMain">
+  <h1>Collections</h1>
+  <div id="collectionList"></div>
+</main>
+
+<div id="newModal" class="modal"><form class="card" id="newForm" autocomplete="off">
+  <h2>New collection</h2>
+  <label>Images or video
+    <div class="row"><input name="source" placeholder="MinIO link, or a folder on this computer" required>
+      <button type="button" class="secondary" id="browse">Browse</button></div></label>
+  <div id="folders"></div>
+  <label>Name <input name="name" placeholder="e.g. ldc_r433_oct" required></label>
+  <div class="row" id="kinds"></div>
+  <div class="row picking" id="videoOnly"></div>
+  <div id="newError"></div>
+  <div class="row end"><button type="button" class="secondary" id="cancelNew">Cancel</button>
+    <button class="primary">Create</button></div>
+</form></div>
+<div id="framesModal" class="modal"><form class="card" id="framesForm">
+  <h2>Frame picking</h2>
+  <p class="muted" id="framesFor"></p>
+  <div class="row picking"></div>
+  <p class="muted small">New frames are added and annotated; frames no longer picked are removed, with any work done on them.</p>
+  <div class="row end"><button type="button" class="secondary" id="cancelFrames">Cancel</button>
+    <button class="primary">Apply</button></div>
+</form></div>
+<script type="module" src="home.js"></script>
+</body>
+</html>

@@ -1,5 +1,16 @@
-# Shortcuts to run DataAnnotator (main.py). Run `make` to list them. CONFIG=<project> picks configs/<project>.yaml.
+# Shortcuts to run DataAnnotator (main.py). Run `make` to list them.
+# `make fetch <collection>` runs on configs/<collection>.yaml (a path to a .yaml works too; CONFIG=<collection> as well).
 
+STEPS := fetch annotate export serve
+# The word after a step is the collection: taken as CONFIG, and made a do-nothing goal so make does not try to build it.
+ifneq ($(filter $(STEPS),$(firstword $(MAKECMDGOALS))),)
+  COLLECTION := $(word 2,$(MAKECMDGOALS))
+  ifneq ($(COLLECTION),)
+    CONFIG := $(COLLECTION)
+    $(eval .PHONY: $(COLLECTION))
+    $(eval $(COLLECTION):;@:)
+  endif
+endif
 CONFIG ?= example
 CONFIG_FILE := $(if $(filter %.yaml,$(CONFIG)),$(CONFIG),configs/$(CONFIG).yaml)  # a full path works too
 PY := $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
@@ -9,11 +20,11 @@ RUN := set -a; [ ! -f .env ] || . ./.env; set +a; $(PY) main.py
 .PHONY: help setup fetch annotate export serve
 
 help:
-	@echo "  make setup     install uv if missing, then create .venv with the pinned libraries"
-	@echo "  make fetch     add the source's new images to the project"
-	@echo "  make annotate  the model's boxes on every image still to review"
-	@echo "  make export    copy images into the layout with their labels"
-	@echo "  make serve     the review GUI at http://localhost:8000"
+	@echo "  make setup               install uv if missing, then create .venv with the pinned libraries"
+	@echo "  make fetch    <collection>  add the source's new images to the collection"
+	@echo "  make annotate <collection>  the model's boxes on every image still to review"
+	@echo "  make serve    <collection>  the review GUI at http://localhost:8000"
+	@echo "  make export   <collection>  copy images into the layout with their labels, once every image is done"
 
 setup:
 	@command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -28,5 +39,5 @@ annotate:
 export:
 	$(RUN) export -c $(CONFIG_FILE)
 
-serve:
-	$(RUN) serve -c $(CONFIG_FILE)
+serve:  # with no collection: the collections page
+	$(RUN) serve $(if $(COLLECTION)$(filter-out example,$(CONFIG)),-c $(CONFIG_FILE))

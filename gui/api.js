@@ -1,26 +1,25 @@
 // Talking to the server: load the image list and an image, save the open image.
-import { $, S } from "./state.js";
+import { $, S, request } from "./state.js";
 import { fit, render } from "./canvas.js";
 import { renderCurrent, renderImages } from "./panels.js";
 
-export async function api(path, opts) {
-  // JSON from the server's API.
-  const r = await fetch("/api" + path, opts);
-  if (!r.ok) throw new Error(await r.text());
-  return r.json();
-}
+export const api = (path, opts) => request(`/collections/${S.collection}` + path, opts);  // the open collection's part of the API
+
+let saving = Promise.resolve();  // the last save sent: the next one waits for it, so saves reach the server in order
 
 export async function save() {
-  // Send the open image's boxes and status; the server stamps who changed what. The server's copy replaces
-  // ours only if nothing changed meanwhile, so a slow save never undoes a newer edit.
+  // Send the open image's boxes and status as they are now; the server stamps who changed what. Saves go one at a
+  // time, and the server's copy replaces ours only if nothing changed meanwhile, so a slow save never undoes a newer edit.
   const edit = ++S.edits, id = S.rec.id;
+  const json = { annotations: S.rec.annotations, status: S.rec.status };
   flash("saving…");
-  const saved = await api(`/images/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ annotations: S.rec.annotations, status: S.rec.status }) });
+  const sent = saving.then(() => api(`/images/${id}`, { method: "PUT", json }));
+  saving = sent.catch(() => {});
+  const saved = await sent;
   if (edit !== S.edits || S.rec.id !== id) return;
   if (!S.drag) S.rec = saved;
   flash("saved", 1500);
-  await loadQueue();
+  await refreshRow(id);
   renderCurrent();
   render();
 }
@@ -32,6 +31,20 @@ function flash(text, ms) {
   clearTimeout(flashTimer);
   $("saved").textContent = text;
   if (ms) flashTimer = setTimeout(() => { $("saved").textContent = ""; }, ms);
+}
+
+async function refreshRow(id) {
+  // The saved image's line of the table, fresh from the server (doubt, state), without reloading the whole list.
+  const fresh = await api(`/images/${id}/row`), i = S.queue.findIndex(q => q.id === id);
+  if (i >= 0) S.queue[i] = fresh;
+  renderImages();
+}
+
+export async function restoreImage(id) {
+  // A deleted image back in review; reopen it when it is the one on screen.
+  await api(`/images/${id}/restore`, { method: "POST" });
+  await loadQueue();
+  if (S.rec && S.rec.id === id) open(id);
 }
 
 export async function loadQueue() {
@@ -50,6 +63,6 @@ export async function open(id) {
   S.sel = -1; S.undo = []; S.redo = []; S.list = null;
   S.img = new Image();
   S.img.onload = () => { fit(); render(); renderCurrent(); };
-  S.img.src = `/api/images/${id}/file`;
+  S.img.src = `/api/collections/${S.collection}/images/${id}/file`;
   renderImages();
 }

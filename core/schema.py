@@ -1,4 +1,4 @@
-"""The one data model: fetch, annotators, projects, exporters and the GUI speak only these types.
+"""The one data model: fetch, annotators, collections, exporters and the GUI speak only these types.
 
 A shape is the geometry of one annotation. Only Box exists today; masks and polygons join as new shape
 types in SHAPES, and nothing else in the schema changes.
@@ -33,7 +33,7 @@ class Annotation:
 
 @dataclass
 class ImageRecord:
-    """An image of the project, its meta (one key per layout level, and its source), its annotations and its review state."""
+    """An image of the collection, its meta (one key per layout level, and its source), its annotations and its review state."""
     id: str
     path: str
     width: int
