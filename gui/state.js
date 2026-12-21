@@ -60,8 +60,13 @@ export function lock(why) {
 
 const HOW = { first: "Exported", new: "Exported to a new folder", replace: "Replaced" };  // export history words
 
+const RECENT_EXPORTS = 3;  // exports listed in the menu and hovers, newest last
+
 export function exportLines(exports) {
-  // A collection's exports in words, one per line, e.g. "Replaced by yair, 21 Dec 2026, 11:36".
+  // A collection's last few exports in words, one per line, e.g. "Replaced by yair, 21 Dec 2026, 11:36", after how
+  // many earlier ones are not listed.
   const when = at => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  return exports.map(h => `${HOW[h.how] || h.how} by ${h.by}, ${when(h.at)}`);
+  const older = exports.length - RECENT_EXPORTS;
+  const lines = exports.slice(-RECENT_EXPORTS).map(h => `${HOW[h.how] || h.how} by ${h.by}, ${when(h.at)}`);
+  return older > 0 ? [`… ${older} earlier`, ...lines] : lines;
 }

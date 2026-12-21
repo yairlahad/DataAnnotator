@@ -21,16 +21,35 @@ re-reads every label of the fruit folder over the network (about 16,000 for OD/o
 export adds or removes no image and keeps every image's box count (e.g. boxes only moved). A faster index itself
 is the share owner's change (`index.csv` is never edited by hand, per its README).
 
-## 4. Segmentation
+## 4. No image twice in the training data (pending Noam's OK)
+The data root's README rule 1: every frame is there once (checked by md5); rule 2: one video's frames never on two
+sides (pool and test). Today export checks neither, and it already happened: nicola_night_check (256 images of
+training_data/OD_datasets/oranges/nicola_night_dataset/train) duplicates part of pool/nicola, which Noam migrated
+with Nicola's hand labels. "Export as a new folder" (_v2) also copies the same images again.
+- Where the facts are: each fruit folder's `sources.csv` (image, md5, boxes, old_path) lists every image Noam's
+  migration (build_od.py, 2026-12-07, old training_data/ -> training_data_updated/) brought in; nothing updates it
+  since. `video.json` describes a folder only (its "local"/"minio" key holds just the first image's path).
+- Agreed plan: one source of truth, `sources.csv`. Export appends a row per image it adds (md5 of the source image,
+  computed locally, and where it came from) and removes rows of images it removes (Replace, deletions). Before
+  writing, export computes the md5s of its images and stops when any is already in `sources.csv`, in pool or test,
+  naming where. Videos can also be matched by folder name (<drone>_<flight>_<segment>_vid_<date>_<time>).
+- Ask Noam first: `sources.csv` is his file and his README does not say others may write to it.
+- Then reconsider "Export as a new folder": it always breaks rule 1.
+
+## 5. Segmentation
 New collection shows the Segmentation task greyed out: it needs an annotator that draws masks (a second
 `core/annotators/` file) and an export of `<frame>_seg.png` per the data root's README.
 
-## 5. Data storage
+## 6. Data storage
 Today every collection is only on this machine (collections/<name>, git-ignored): a disk failure loses the review work.
 - Where collections live so they are backed up and others can open them: the 160 share, MinIO, or a database collection.
 - How others get and use configs: today configs/ is personal and git-ignored, apart from the example.
 - Two or more annotators on one collection: who reviews which images, and how their saves avoid overwriting each
   other (a version check on save).
+- Another person's app sees an export folder of the same collection name as already exported (no history of its
+  own) and offers Replace, which would rewrite that export to match their collection. Allow Replace only on a
+  folder this collection's own log (collections/<name>/exports.jsonl) exported; else only a new folder.
+- The app's server listens only on this computer (127.0.0.1): a shared server for the team would need that opened.
 - Records point to images in the local cache; a shared collection should point to their place in MinIO
   (`meta.source` already holds it).
 
