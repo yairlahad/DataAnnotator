@@ -194,7 +194,12 @@ def refresh_index(out):
     fruit = Path(out).parents[1]
     if (fruit / "make_index.py").is_file():
         print(f"updating the index of {fruit.name} (reads every label there; a few minutes on a network share)", flush=True)
-        subprocess.run([sys.executable, "make_index.py"], cwd=fruit, check=True)
+        done = subprocess.run([sys.executable, "make_index.py"], cwd=fruit, capture_output=True, text=True)
+        if done.returncode:
+            why = (done.stderr or done.stdout).strip().splitlines()[-1:] or ["no message"]
+            raise ValueError(f"the export is written, but rebuilding the index of {fruit.name} failed ({why[0]}). "
+                             "Export again (Replace) later to rebuild it.")
+        print(done.stdout.strip(), flush=True)
 
 
 def folder(layout, record, part):

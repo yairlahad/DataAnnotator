@@ -25,7 +25,8 @@ function preparing(job) {
 function progress(p) {
   // A collection's state in words: being prepared, the step that failed, or how many images are reviewed.
   if (p.job && p.job.running) return preparing(p.job);
-  if (p.job && p.job.error) return `<span class="failed" title="${p.job.error}">${p.job.step} failed</span>`;
+  if (p.job && p.job.error) return `<span class="failed">${p.job.step} failed</span>` +
+    ` <button class="why" data-name="${p.name}">Details</button>`;
   const n = p.exports.length, tip = (exportLines(p.exports).join("\n") || `Exported to ${p.export_to}`).replace(/"/g, "&quot;");
   return `${p.done} / ${p.images} done` + (!p.exported ? ""
     : p.changed ? `<span class="state changed" title="${tip}">Changed since export</span>`
@@ -37,9 +38,20 @@ const locked = p => p.job && p.job.running && p.job.step !== "export";
 
 const shortSource = s => s.startsWith("http") ? "MinIO" : s.split("/").slice(-2).join("/");
 
+let shown = [];  // the collections as last listed, for a failed step's details
+
+function showError(name) {
+  // A failed step's last lines, in full, in a dialog.
+  const p = shown.find(c => c.name === name);
+  $("errorTitle").textContent = `${name}: ${p.job.step} failed`;
+  $("errorText").textContent = p.job.error;
+  openModal("errorModal");
+}
+
 async function load() {
   // Draw the collection list; keep refreshing it while a collection is being fetched or annotated.
   const { collections, tasks, fruits, per_second } = await call("/collections");
+  shown = collections;
   rates = per_second;
   if (!$("kinds").innerHTML) {
     $("kinds").innerHTML = radios("Media", "media", ["video", "images"], "video") +
@@ -135,6 +147,8 @@ $("collectionList").onclick = e => {
   const drop = e.target.closest(".drop"), frames = e.target.closest(".frames");
   if (drop) { dropCollection(drop.dataset.name); return; }
   if (frames) { openFrames(frames.dataset.name, +frames.dataset.rate); return; }
+  const why = e.target.closest(".why");
+  if (why) { showError(why.dataset.name); return; }
   const src = e.target.closest("td.src");
   if (src && !e.target.closest("tr.running")) { openCollectionMenu(src.dataset.name); return; }
   const row = e.target.closest("tr.open");

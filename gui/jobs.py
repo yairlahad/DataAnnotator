@@ -4,13 +4,16 @@ server down and the model's GPU memory is freed when the step ends. One run at a
 import subprocess
 import sys
 import threading
+from collections import deque
 from pathlib import Path
 
 MAIN = Path(__file__).resolve().parent.parent / "main.py"
+ERROR_LINES = 12  # lines of a failed step's output kept as its error
 
 
 class Job:
-    """Some steps run one after another on a collection, with the last line each printed (its progress)."""
+    """Some steps run one after another on a collection, with the last line each printed (its progress) and, when
+    one fails, its last lines (the error)."""
 
     def __init__(self, steps, config, args=()):
         self.steps, self.config, self.args = steps, str(config), list(args)
@@ -23,11 +26,13 @@ class Job:
             self.step = step
             proc = subprocess.Popen([sys.executable, str(MAIN), step, "-c", self.config, *self.args], cwd=MAIN.parent,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            tail = deque(maxlen=ERROR_LINES)
             for line in proc.stdout:
                 if line.strip() and "warn" not in line.lower():
                     self.line = line.strip()
+                    tail.append(line.rstrip())
             if proc.wait() != 0:
-                self.error, self.running = self.line, False
+                self.error, self.running = "\n".join(tail) or "it stopped without a message", False
                 return
         self.running = False
 

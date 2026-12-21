@@ -19,7 +19,8 @@ Each step's work is saved in the collection, so steps can be re-run, and people 
 
        git clone https://github.com/yairlahad/DataAnnotator.git && cd DataAnnotator
 
-2. **Install** (once; installs uv if missing, then Python 3.12 and the libraries)
+2. **Install** (once; installs uv if missing, then Python 3.12 and the libraries; torch in its GPU build when an
+   NVIDIA GPU is found, else the smaller CPU build)
 
        make setup
 

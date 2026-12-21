@@ -27,9 +27,13 @@ help:
 	@echo "  make serve    <collection>  the same, opening that collection's review page"
 	@echo "  make export   <collection>  copy images into the layout with their labels, once every image is done"
 
+# torch's build: gpu when an NVIDIA GPU answers, else cpu (pyproject.toml)
+TORCH := $(if $(shell nvidia-smi -L 2>/dev/null),gpu,cpu)
+
 setup:
 	@command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
-	uv sync
+	@echo "installing with the $(TORCH) build of torch"
+	uv sync --extra $(TORCH)
 
 fetch:
 	$(RUN) fetch -c $(CONFIG_FILE)

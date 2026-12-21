@@ -27,7 +27,7 @@ async function follow() {
   S.cfg = await api("/config");
   refreshExport();
   if (S.cfg.job && S.cfg.job.running) return setTimeout(follow, POLL_MS);
-  if (S.cfg.job && S.cfg.job.error) alert(`Export failed.\n\n${S.cfg.job.error.replace(/^\w+ stopped: /, "")}`);
+  if (S.cfg.job && S.cfg.job.error) alert(`Export failed.\n\n${S.cfg.job.error.replace(/^\w+ stopped: /m, "")}`);
   else if (S.cfg.exported) alert(`Exported to:\n\n${S.cfg.export_to}`);
 }
 

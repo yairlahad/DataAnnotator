@@ -13,4 +13,4 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /deps
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-cache && chmod -R a+rX /opt/venv
+RUN uv sync --frozen --no-cache --extra gpu && chmod -R a+rX /opt/venv
