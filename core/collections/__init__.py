@@ -25,5 +25,11 @@ class Collection(Protocol):
     def remove(self, image_id):
         """Forget one image's record (for frames no longer picked; a person's delete keeps it, see core/review.py)."""
 
+    def log_export(self, entry):
+        """Note one export of the collection (when, who, how, where)."""
+
+    def exports(self):
+        """The collection's exports noted so far, oldest first."""
+
     def drop(self):
         """Remove the whole collection's work (the images themselves stay where they are)."""

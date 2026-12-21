@@ -9,6 +9,7 @@ Each image's meta is gathered from three settings of its source, later ones addi
 and the source itself (where the image came from) is kept under "source".
 Images from MinIO follow the company's flight folders, so for them the three default to the constants below.
 """
+import re
 
 # How the company stores flights on MinIO, e.g. LDC/Monte.Belo.Farm/Orange.Valencia.415/2026-10-27/mpu-602/r433/3/10/
 # vid_261027_184323_C.avi (checked on the gcs-downloaded bucket, 2026-12-10: LDC, Mesfruits, Rivoira).
@@ -16,6 +17,10 @@ MINIO_PATH = "{company}/{farm}/{field}/{date}/{unit}/{drone}/{flight}/{segment}"
 MINIO_NAME = "vid_*_{time}_*"  # the video's start time, e.g. 184323
 COUNTRIES = {"LDC": "brazil", "Rivoira": "italy", "Mesfruits": "france"}  # company -> country (RND mixes countries)
 MINIO_LOOKUPS = {"country": {"from": "company", "values": COUNTRIES}}
+# A video's folder name in the data root's layout (its README.md): <drone>_<flight>_<segment>_vid_<YYMMDD>_<HHMMSS>,
+# X for a part not known. The file name already carries vid_<YYMMDD>_<HHMMSS>, after it the channel (_C colour).
+# Images that are no video frames are one folder per collection, X_X_X_<collection> (never split, same README).
+VIDEO_PARTS = ("drone", "flight", "segment")
 
 
 def path_fields(template, path, sep="/"):
@@ -38,9 +43,10 @@ def looked_up(fields, lookups):
     return found
 
 
-def of(source, meta=None, path_meta=None, lookups=None, name_meta=None):
+def of(source, meta=None, path_meta=None, lookups=None, name_meta=None, collection=""):
     """An image's meta from its source (where it came from) and its source's meta settings; a setting left out
-    falls back to the company's MinIO convention for MinIO images, else to nothing."""
+    falls back to the company's MinIO convention for MinIO images, else to nothing. Its video is the folder it is
+    exported to (needs the collection's name for images that are no video frames)."""
     minio = source.get("type") == "minio"
     path_meta = path_meta if path_meta is not None else (MINIO_PATH if minio else "")
     name_meta = name_meta if name_meta is not None else (MINIO_NAME if minio else "")
@@ -49,4 +55,14 @@ def of(source, meta=None, path_meta=None, lookups=None, name_meta=None):
     stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     fields = {**(meta or {}), **path_fields(path_meta, path),
               **(path_fields(name_meta, stem, "_") if name_meta else {})}
+    if "fps" in source:
+        fields.setdefault("video", video_name(fields, stem))
+    elif collection:
+        fields.setdefault("video", "_".join(["X"] * len(VIDEO_PARTS) + [collection]))
     return {**fields, **looked_up(fields, lookups), "source": source}
+
+
+def video_name(fields, stem):
+    """A video frame's folder name in the share's layout, e.g. r433_3_10_vid_261027_184323."""
+    name = stem.rsplit("_", 1)[0] if re.search(r"_[A-Z]+$", stem) else stem  # drop the channel, e.g. _C
+    return "_".join([*(fields.get(k) or "X" for k in VIDEO_PARTS), name])

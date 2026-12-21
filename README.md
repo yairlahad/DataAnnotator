@@ -6,11 +6,10 @@ company's folder layout. Boxes today; segmentation masks later.
 
 ## How it works
 
-1. **Fetch**: bring images into a collection from a folder or MinIO (images, videos cut into frames, or a COCO / YOLO /
-   CVAT dataset to fix), with what each image is (farm, country, date ...) read from its source.
+1. **Fetch**: bring images into a collection from a folder or MinIO (images, videos cut into frames, or a COCO / YOLO / CVAT dataset to fix).
 2. **Annotate**: a model (Grounding DINO today) draws boxes from a text prompt such as "orange".
 3. **Review**: in the browser, fix what the model got wrong and approve the rest ([gui/README.md](gui/README.md)).
-4. **Export**: once every image is done, the approved boxes, as COCO and / or YOLO, into the company layout.
+4. **Export**: once every image is done, the images and approved boxes (YOLO) into the company's training data.
 
 Each step's work is saved in the collection, so steps can be re-run, and people can stop and continue at any time.
 
@@ -28,13 +27,17 @@ Each step's work is saved in the collection, so steps can be re-run, and people 
 
 Then start a collection, in the browser or from the command line.
 
-### In the browser
+### In the browser: start to finish
 
-    make serve        # then open http://localhost:8000
-
-Press **New collection**, give it a MinIO link (copy the folder's URL from the MinIO web console) or a folder on
-this computer, a name, and what it holds. It brings the images in and the model draws its boxes; the list shows how
-far it is, and the collection opens for review when ready ([gui/README.md](gui/README.md)).
+1. **Connect the training data share** (160 today): in the file manager, Other Locations, `smb://10.10.20.160/rnd`.
+   Exports go there; another location can be set as `DATA_ROOT` in `.env`.
+2. **Start the app**: `make serve`, then open http://localhost:8000.
+3. **New collection**: paste a MinIO link (the folder's URL from the MinIO web console) or press **Browse** to pick a
+   folder; give it a name; choose media (video or images), task (OD), fruit, and Pool or Test. Press **Create**.
+4. **Wait**: the list shows the images coming in, then the model drawing boxes. The collection opens when ready.
+5. **Review**: open it, fix the model's boxes and press **Complete** on each image ([gui/README.md](gui/README.md)).
+6. **Export**: when every image is done, press **Export** (top right). The list then marks the collection
+   **Exported**. Pressing Export again offers to replace that export or write a new folder beside it.
 
 ### From the command line
 
@@ -64,5 +67,6 @@ The model uses the GPU when one is reachable, else the CPU.
   are added and annotated; frames no longer picked are removed, with any work done on them.
 - **Delete**: a collection (collections page) loses its boxes and review work; the images stay on disk. An image
   (review page) only leaves review and export, and can be restored.
-- **Export**: goes to the config's `export.out`, a new folder each time, in COCO and / or YOLO. Writing into the
-  company layout on the 160 share is planned.
+- **Export**: goes to `<DATA_ROOT>/<task>/<fruit>/<pool|test>/<collection>/<video>/`, as the README.md there asks,
+  and rebuilds its index. While it runs the collection can be viewed but not changed. Each export is noted in
+  `collections/<collection>/exports.jsonl` (hover Exported in the list).

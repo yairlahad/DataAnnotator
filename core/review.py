@@ -1,7 +1,8 @@
 """Review: which images need a human first, and recording who changed what when a human saves an image."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 
+FINISHED = ("done", "deleted")  # image states out of review
 DONE_LAST = -1.0  # doubt of an image a human marked done: always at the end of the queue
 CONFIDENCE = 0.35  # default: model boxes scoring at least this are taken as likely right
 
@@ -9,7 +10,7 @@ CONFIDENCE = 0.35  # default: model boxes scoring at least this are taken as lik
 def doubt(record, confidence=CONFIDENCE):
     """How much an image needs a look, 0..1: the share of its boxes not reviewed yet that score below confidence;
     1 when it has no boxes at all (fruit may have been missed); 0 when every box is reviewed."""
-    if record.status in ("done", "deleted"):
+    if record.status in FINISHED:
         return DONE_LAST
     pending = [a.score for a in record.annotations if a.status == "auto"]
     if pending:
@@ -19,7 +20,7 @@ def doubt(record, confidence=CONFIDENCE):
 
 def state(record):
     """Where an image is: "new" (no human change yet), "editing" (a human changed something), "done" or "deleted"."""
-    if record.status in ("done", "deleted"):
+    if record.status in FINISHED:
         return record.status
     return "editing" if any(a.changed_by for a in record.annotations) else "new"
 
@@ -45,6 +46,12 @@ def save(record, annotations, status, user):
         log(record, user, now[:10], len(changed), completed)
     record.annotations, record.status = annotations, status
     return record
+
+
+def complete(record, user):
+    """Finish the image as the page's Complete does: approve its unchecked and adjusted boxes, mark it done."""
+    approved = [replace(a, status="accepted") if a.status in ("auto", "edited") else replace(a) for a in record.annotations]
+    return save(record, approved, "done", user)
 
 
 def delete(record, user, why="deleted"):

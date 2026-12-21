@@ -1,5 +1,5 @@
 // What keys and buttons do: the actions, and the buttons of the top bar, tool bar and image panel.
-import { $, S, keepPrefs } from "./state.js";
+import { $, S, editable, keepPrefs } from "./state.js";
 import { api, loadQueue, open, restoreImage, save } from "./api.js";
 import { fit, render } from "./canvas.js";
 import { complete, nudge, redo, selectNext, setLabel, setStatus, setTool, undo } from "./edit.js";
@@ -26,7 +26,7 @@ function goto(n) {
 
 async function deleteImage() {
   // Take the open image out of review and export after asking, then open its neighbour in the table.
-  if (S.rec.status === "deleted") return;
+  if (S.rec.status === "deleted" || !editable()) return;
   const name = S.rec.path.split("/").pop();
   if (!confirm(`Delete ${name}? It leaves review and export; the Deleted filter lists it, to restore it.`)) return;
   const next = neighbour(1) || neighbour(-1);

@@ -5,8 +5,10 @@ Steps, one per command:
                   no longer picked are removed
     annotate.py   the model's boxes on the images still to review
     export.py     approved boxes in training formats, in the layout
+steps.py: each step from a collection's config, as main.py runs them.
 review.py: for the GUI, which images need a person first, and who changed what.
 config.py: reads collection configs, and writes them for the GUI (a new collection, a new frame rate).
+export.py also knows the company's data root (DATA_ROOT) and exports into it.
 
 Swappable parts, each picked by name in the config (plugins.py):
     collections/   where the collection's work is kept (the one source of truth)

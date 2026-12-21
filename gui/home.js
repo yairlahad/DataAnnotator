@@ -1,18 +1,24 @@
 // Collections page: every collection with its progress, open one, or make a new one (its images are then fetched and
 // annotated in the background, and it opens for review when that is done).
 import { bindModals, closeModal, closeOpen, openModal } from "./modal.js";
-import { $, radios, request as call } from "./state.js";
+import { bindPaths, openCollectionMenu } from "./menu.js";
+import { $, exportLines, radios, request as call } from "./state.js";
 let polling = null, rates = [];  // the list's refresh timer; the frame rates offered
 const USED_FOR = { pool: "Pool", test: "Test" };  // export part -> its name on the page
 
-const STEP_WORDS = { fetch: "Bringing in the images", annotate: "The model is drawing boxes" };  // what a running step does
+const STEP_WORDS = { fetch: "Bringing in the images", annotate: "The model is drawing boxes",
+  export: "Exporting", index: "Updating the training data's index" };  // what a running step does
 
 function preparing(job) {
   // A collection still being prepared, on one line: what is happening, how far it is (a bar when the step counts images).
   const m = job.line.match(/^(\d+)\/(\d+) images/), n = m ? [+m[1], +m[2]] : null;
   const pct = n ? Math.floor(100 * n[0] / n[1]) : null;
-  const count = n ? `: ${n[0].toLocaleString()} of ${n[1].toLocaleString()} images` : "…";
-  return `<span class="busy">${STEP_WORDS[job.step] || job.step}${count}</span>` +
+  const read = job.line.match(/^(\d+) images read/);  // fetch: a count, its total not known ahead
+  const count = n ? `: ${n[0].toLocaleString()} of ${n[1].toLocaleString()} images`
+    : read ? `: ${(+read[1]).toLocaleString()} images…` : "…";
+  const step = job.step === "prepare" ? (n ? "annotate" : "fetch")  // prepare: fetch, then annotate
+    : job.step === "export" && /^updating the index/.test(job.line) ? "index" : job.step;
+  return `<span class="busy">${STEP_WORDS[step] || step}${count}</span>` +
     (n ? `<span class="bar"><i style="width:${pct}%"></i></span>` : "");
 }
 
@@ -20,24 +26,31 @@ function progress(p) {
   // A collection's state in words: being prepared, the step that failed, or how many images are reviewed.
   if (p.job && p.job.running) return preparing(p.job);
   if (p.job && p.job.error) return `<span class="failed" title="${p.job.error}">${p.job.step} failed</span>`;
-  return `${p.done} / ${p.images} done`;
+  const n = p.exports.length, tip = (exportLines(p.exports).join("\n") || `Exported to ${p.export_to}`).replace(/"/g, "&quot;");
+  return `${p.done} / ${p.images} done` + (!p.exported ? ""
+    : p.changed ? `<span class="state changed" title="${tip}">Changed since export</span>`
+    : `<span class="state exported" title="${tip}">Exported${n > 1 ? ` ${n}×` : ""}</span>`);
 }
+
+// Being prepared: its images are still being written, so it cannot be opened yet (an export only reads them).
+const locked = p => p.job && p.job.running && p.job.step !== "export";
 
 const shortSource = s => s.startsWith("http") ? "MinIO" : s.split("/").slice(-2).join("/");
 
 async function load() {
   // Draw the collection list; keep refreshing it while a collection is being fetched or annotated.
-  const { collections, fruits, per_second } = await call("/collections");
+  const { collections, tasks, fruits, per_second } = await call("/collections");
   rates = per_second;
   if (!$("kinds").innerHTML) {
-    $("kinds").innerHTML = radios("Media", "media", ["video", "images"], "video") + radios("Fruit", "fruit", fruits, fruits[0]) +
+    $("kinds").innerHTML = radios("Media", "media", ["video", "images"], "video") +
+      radios("Task", "task", tasks, tasks[0][0]) + radios("Fruit", "fruit", fruits, fruits[0]) +
       radios("Used for", "part", Object.entries(USED_FOR), "pool");
     $("videoOnly").innerHTML = picking(rates[0]);
   }
   $("collectionList").innerHTML = collections.length ? `<table><thead><tr><th>Name</th><th>Source</th><th>Media</th>
       <th>Used for</th><th>Progress</th><th></th></tr></thead><tbody>${collections.map(p => `
-      <tr class="${p.job && p.job.running ? "running" : "open"}" data-name="${p.name}" ${p.job && p.job.running ? `title="Being prepared; opens when ready"` : ""}>
-        <td>${p.name}</td><td title="${p.source}">${shortSource(p.source)}</td><td>${p.media}</td><td>${USED_FOR[p.part] || p.part}</td>
+      <tr class="${locked(p) ? "running" : "open"}" data-name="${p.name}" ${locked(p) ? `title="Being prepared; opens when ready"` : ""}>
+        <td>${p.name}</td><td class="src" data-name="${p.name}">${shortSource(p.source)}</td><td>${p.media}</td><td>${USED_FOR[p.part] || p.part}</td>
         <td>${progress(p)}</td>
         <td class="actions">${p.job && p.job.running ? "" : (p.media === "video"
             ? `<button class="frames" data-name="${p.name}" data-rate="${p.per_second}" title="How frames are picked from its videos">Frames</button>` : "") +
@@ -47,12 +60,12 @@ async function load() {
   if (collections.some(p => p.job && p.job.running)) polling = setTimeout(load, 2000);
 }
 
-async function browse(path) {
-  // Show the folders of path to pick a local image folder; clicking one goes into it and fills the source.
-  const f = await call(`/folders?path=${encodeURIComponent(path)}`);
-  $("newForm").source.value = f.path;
-  $("folders").innerHTML = `<div class="dir up" data-path="${f.parent}">..</div>` +
-    f.dirs.map(d => `<div class="dir" data-path="${f.path}/${d}">${d}</div>`).join("");
+async function browse() {
+  // Pick the source folder in the computer's own folder dialog; cancelling keeps what was there.
+  try {
+    const { path } = await call("/pick-folder", { method: "POST" });
+    if (path) $("newForm").source.value = path;
+  } catch (err) { $("newError").textContent = err.message; }
 }
 
 async function create(e) {
@@ -71,14 +84,13 @@ const closeNew = () => closeModal("newModal");
 function clearNew() {
   // Empty the New collection form once it is closed.
   $("newForm").reset();
-  $("folders").innerHTML = $("newError").textContent = "";
+  $("newError").textContent = "";
 }
 
 $("newCollection").onclick = () => openModal("newModal", clearNew);
 $("cancelNew").onclick = closeNew;
 $("newForm").onsubmit = create;
-$("browse").onclick = () => browse($("newForm").source.value.startsWith("/") ? $("newForm").source.value : "");
-$("folders").onclick = e => { const d = e.target.closest(".dir"); if (d) browse(d.dataset.path); };
+$("browse").onclick = browse;
 function picking(current) {
   // The frame picking choices for a video: the way frames are picked (only a fixed rate today), and the rate.
   return radios("Frame picking", "picking", [["rate", "Fixed rate"], ["scene", "A few per scene (later)", true]], "rate") +
@@ -118,10 +130,13 @@ $("framesForm").onsubmit = applyFrames;
 $("cancelFrames").onclick = () => closeModal("framesModal");
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeOpen(); });
 bindModals();
+bindPaths($("collectionMenu"));
 $("collectionList").onclick = e => {
   const drop = e.target.closest(".drop"), frames = e.target.closest(".frames");
   if (drop) { dropCollection(drop.dataset.name); return; }
   if (frames) { openFrames(frames.dataset.name, +frames.dataset.rate); return; }
+  const src = e.target.closest("td.src");
+  if (src && !e.target.closest("tr.running")) { openCollectionMenu(src.dataset.name); return; }
   const row = e.target.closest("tr.open");
   if (row) location.href = `/?collection=${encodeURIComponent(row.dataset.name)}`;
 };

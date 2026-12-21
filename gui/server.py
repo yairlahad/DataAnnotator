@@ -6,20 +6,24 @@
 
 Another GUI can replace this one by speaking the same API, or by using the collections directly.
 """
+import getpass
 import os
+import subprocess
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
-from core import config, plugins, review
+from core import config, export, plugins, review
 from core.schema import from_dict, to_dict
 from gui.jobs import Jobs
 
 HERE = Path(__file__).parent
 PAGE_FILES = {".html", ".js", ".css"}  # what the page may load from this folder
 NO_CACHE = {"Cache-Control": "no-cache"}  # the browser re-checks the page files, so a reload always gets the latest
-NEW_STEPS = ["fetch", "annotate"]  # what a new collection runs before it can be reviewed
+NEW_STEPS = ["prepare"]  # what a new collection runs before it can be reviewed: fetch, then annotate (main.py)
+CONFIGS_ENV = "DATAANNOTATOR_CONFIGS"  # tells the reloading server where the configs are
+PORT = 8000
 
 
 def source_folder(record):
@@ -65,6 +69,15 @@ def about(records):
                      for k in dict.fromkeys(k for r in records for k in meta(r)) if k not in ("time", "segment")}}
 
 
+def export_state(cfg, store):
+    """Where the collection is exported, whether it is, and its exports in short, for the page."""
+    log = store.exports()
+    out = export.latest(cfg["export"]["out"], log)
+    return {"exported": export.is_exported(out), "export_to": export.where(out),
+            "changed": export.is_exported(out) and export.changed_since(store.records(), log[-1] if log else None),
+            "exports": [{k: h[k] for k in ("at", "by", "how")} for h in log]}
+
+
 def summary(cfg, records):
     """One line of the collections page: where its images come from, how many, how many done or deleted."""
     return {"name": cfg["name"], "source": cfg["source"].get("path", ""), "media": cfg["source"].get("media", "images"),
@@ -74,13 +87,15 @@ def summary(cfg, records):
                                 if "fps" in (s := r.meta.get("source", {}))), None)}
 
 
-def folders(path):
-    """The folders inside path (your home folder when empty), for picking a local image folder."""
-    here = Path(path).expanduser() if path else Path.home()
-    if not here.is_dir():
-        raise HTTPException(404, f"no folder {here}")
-    dirs = sorted(p.name for p in here.iterdir() if p.is_dir() and not p.name.startswith("."))
-    return {"path": str(here), "parent": str(here.parent), "dirs": dirs}
+def pick_folder():
+    """The folder you pick in Ubuntu's own folder dialog (with your network shares, e.g. smb://10.10.20.160/rnd), opened on this
+    computer since the server runs here; "" when cancelled."""
+    try:
+        done = subprocess.run(["zenity", "--file-selection", "--directory", "--title=Images or video folder"],
+                              capture_output=True, text=True)
+    except FileNotFoundError:
+        raise HTTPException(500, "no folder dialog on this computer (zenity): type the path instead")
+    return {"path": done.stdout.strip()}
 
 
 def create_app(configs, user):
@@ -129,15 +144,16 @@ def create_app(configs, user):
         rows = []
         for name in config.names(configs):
             cfg, collection = opened(name)
-            rows.append({**summary(cfg, collection.records()), "job": jobs.state(name)})
-        return {"collections": rows, "fruits": list(config.FRUITS), "per_second": list(config.PER_SECOND)}
+            rows.append({**summary(cfg, collection.records()), **export_state(cfg, collection), "job": jobs.state(name)})
+        return {"collections": rows, "tasks": [[t, t, not ok] for t, ok in config.TASKS.items()], "fruits": list(config.FRUITS), "per_second": list(config.PER_SECOND)}
 
     @app.post("/api/collections")
     def new_collection(body: dict):
-        """A new collection from the New collection form (name, source, media, fruit, part, per_second for a video); its
+        """A new collection from the New collection form (name, source, media, task, fruit, part, per_second for a video); its
         images are then fetched and annotated in the background."""
         try:
-            path = config.new(configs, body["name"].strip(), body["source"].strip(), body["media"], body["fruit"], body["part"],
+            path = config.new(configs, body["name"].strip(), body["source"].strip(), body["media"], body["task"], body["fruit"],
+                              body["part"],
                               body.get("per_second"))
         except (KeyError, ValueError) as e:
             raise HTTPException(400, str(e))
@@ -153,18 +169,41 @@ def create_app(configs, user):
         config.remove(configs, name)
         return {"deleted": name}
 
-    @app.get("/api/folders")
-    def folder_list(path: str = ""):
-        """Folders to pick a local image folder from."""
-        return folders(path)
+    @app.post("/api/pick-folder")
+    def folder_pick():
+        """Open the folder dialog on this computer and return the folder picked."""
+        return pick_folder()
 
     @app.get("/api/collections/{name}/config")
     def collection_config(name: str):
         """Classes (in key order 1..9), the reviewing user, the collection and its running step if any."""
-        cfg = opened(name)[0]
+        cfg, store = opened(name)
         about = {"name": name, "source": cfg["source"].get("path", ""), "media": cfg["source"].get("media", "images"),
                  "path": cfg["collection"].get("path", "")}
-        return {"classes": list(cfg["classes"]), "user": cfg.get("user") or user, "collection": about, "job": jobs.state(name)}
+        return {"classes": list(cfg["classes"]), "user": cfg.get("user") or user, "collection": about, "job": jobs.state(name),
+                **export_state(cfg, store)}
+
+    @app.post("/api/collections/{name}/export")
+    def export_collection(name: str, body: dict | None = None):
+        """Export the finished collection in the background (the same step as make export); an exported one again
+        only with body's again: "new" (a folder beside it) or "replace". 400 while an image is still in review."""
+        writable(name)
+        cfg, collection = opened(name)
+        out, again = export.latest(cfg["export"]["out"], collection.exports()), (body or {}).get("again")
+        if why := export.problem(collection.records(), out, again):
+            raise HTTPException(400, why)
+        jobs.start(name, ["export"], cfg["_file"], ["--again", again] if export.is_exported(out) else [])
+        return {"collection": name, "job": jobs.state(name)}
+
+    @app.post("/api/collections/{name}/complete-all")
+    def complete_all(name: str):
+        """Complete every image still in review, as if Complete was pressed on each (a shortcut, maybe removed later)."""
+        writable(name)
+        collection = opened(name)[1]
+        left = export.unfinished(collection.records())
+        for r in left:
+            collection.save(review.complete(r, user))
+        return {"completed": len(left)}
 
     @app.post("/api/collections/{name}/frames")
     def frame_rate(name: str, body: dict):
@@ -237,3 +276,18 @@ def create_app(configs, user):
         return {"restored": image_id}
 
     return app
+
+
+def app_from_env():
+    """The app over the configs folder named in CONFIGS_ENV (set by serve); changes are saved as the login name."""
+    return create_app(os.environ.get(CONFIGS_ENV, str(config.FOLDER)), getpass.getuser())
+
+
+def serve(cfg=None, port=PORT):
+    """The GUI at localhost, on cfg's collection when one is given; it restarts by itself when the code changes (not
+    the configs: they are read on every call), so no restart by hand."""
+    import uvicorn
+    print(f"open http://localhost:{port}/" + (f"?collection={cfg['name']}" if cfg else ""), flush=True)
+    root = HERE.parent
+    uvicorn.run("gui.server:app_from_env", factory=True, host="127.0.0.1", port=port, reload=True, app_dir=str(root),
+                reload_dirs=[str(root / d) for d in ("core", "dataio", "gui")], reload_includes=["*.py"])

@@ -6,6 +6,7 @@ import { resizeCanvas } from "./canvas.js";
 import { bindControls, showPrefs } from "./controls.js";
 import { bindMouse } from "./edit.js";
 import { bindPanels, renderCollection } from "./panels.js";
+import { bindExport } from "./export.js";
 
 bindModals();
 loadPrefs();
@@ -20,5 +21,6 @@ S.cfg = await api("/config");
 resizeCanvas();
 await loadQueue();
 renderCollection();
+bindExport();
 const linked = location.hash.slice(1);
 if (S.queue.length) open(S.queue.some(q => q.id === linked) ? linked : S.queue[0].id);

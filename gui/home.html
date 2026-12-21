@@ -22,7 +22,6 @@
   <label>Images or video
     <div class="row"><input name="source" placeholder="MinIO link, or a folder on this computer" required>
       <button type="button" class="secondary" id="browse">Browse</button></div></label>
-  <div id="folders"></div>
   <label>Name <input name="name" placeholder="e.g. ldc_r433_oct" required></label>
   <div class="row" id="kinds"></div>
   <div class="row picking" id="videoOnly"></div>
@@ -30,6 +29,7 @@
   <div class="row end"><button type="button" class="secondary" id="cancelNew">Cancel</button>
     <button class="primary">Create</button></div>
 </form></div>
+<div id="collectionMenu" class="modal"><div class="card"><div id="collectionCard"></div></div></div>
 <div id="framesModal" class="modal"><form class="card" id="framesForm">
   <h2>Frame picking</h2>
   <p class="muted" id="framesFor"></p>

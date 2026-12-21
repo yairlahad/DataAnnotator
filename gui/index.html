@@ -19,7 +19,10 @@
   <input type="range" id="slider" min="1" value="1">
   <span id="fname"></span>
   <div class="spacer"></div>
+  <span id="locked"></span>
   <span id="saved"></span>
+  <button class="secondary" id="completeAll" title="Complete every image still in review: approve its boxes as they are">Complete all</button>
+  <button class="primary" id="export">Export</button>
 </div>
 
 <div id="tools">
@@ -55,6 +58,15 @@
   <div id="images"></div>
 </div>
 <div id="shortcuts" class="modal"><div class="card"><div id="shortcutsCard"></div></div></div>
+<div id="reexportModal" class="modal"><div class="card">
+  <h2>Export</h2>
+  <p class="muted">Already exported to <b id="reexportOld"></b></p>
+  <div class="muted small" id="reexportHistory"></div>
+  <div class="choice"><button class="primary" id="reexportReplace">Replace it</button>
+    <span class="muted small">Update the same folder with only what changed.</span></div>
+  <div class="choice"><button class="secondary" id="reexportNew">Export as a new folder</button>
+    <span class="muted small">Keeps the old one, so the images are there twice.</span></div>
+</div></div>
 <div id="collectionMenu" class="modal"><div class="card"><div id="collectionCard"></div></div></div>
 <div id="tip"></div>
 <script type="module" src="main.js"></script>

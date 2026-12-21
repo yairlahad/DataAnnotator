@@ -10,12 +10,13 @@ the work; you correct what it got wrong and approve the rest.
 
 Every collection with its source, what it is used for (Pool or Test) and how many images are done; click one to
 review it.
-- **New collection**: a MinIO link or a folder on this computer (Browse picks one), a name, media, fruit, Pool or
-  Test, and for a video how many frames per second to keep. Its images are brought in and the model draws boxes;
+- **New collection**: a MinIO link or a folder on this computer (Browse opens the folder dialog), a name, media,
+  task (OD; Segmentation later), fruit, Pool or Test, and for a video how many frames per second to keep. Its images are brought in and the model draws boxes;
   the line shows how far it is, and it opens when ready. Closing the page does not stop it.
 - **Frames** (video, on hover): change the frames kept per second. New frames are added and annotated; frames no
   longer picked are removed, with any work done on them.
 - **Delete** (on hover): the collection's config and review work go; the images on disk stay.
+- **Exported**: shown after its progress once exported; hover it for who exported it, when, and how.
 
 ## How to review
 
@@ -31,6 +32,9 @@ review it.
    adjusted is approved and the image is marked done. Move on with → (next) or ← (previous).
 
 Every change is saved as you make it (Ctrl+S saves again). Undo and redo are on the left tool bar.
+
+5. **Export** (top right) when every image is done: into the training data, or again later (replace it, or a new
+   folder beside it). **Complete all** next to it completes every image still in review at once.
 
 ## What you see
 

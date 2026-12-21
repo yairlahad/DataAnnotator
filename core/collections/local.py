@@ -1,9 +1,12 @@
-"""A collection in a local folder: <path>/<image id>.json per image."""
+"""A collection in a local folder: <path>/<image id>.json per image, and its exports noted in <path>/exports.jsonl."""
 import json
 import shutil
 from pathlib import Path
 
 from core.schema import from_dict, to_dict
+
+
+EXPORT_LOG = "exports.jsonl"  # one line per export; not *.json, so it is never read as a record
 
 
 class LocalWorkspace:
@@ -44,6 +47,16 @@ class LocalWorkspace:
             found[p] = known if known and known[0] == mtime else (mtime, from_dict(json.loads(p.read_text())))
         self.read = found
         return [r for _, r in found.values()]  # shared with the next call: change one only to save it
+
+    def log_export(self, entry):
+        """Add one export to the log."""
+        with open(self.path / EXPORT_LOG, "a") as f:
+            f.write(json.dumps(entry) + "\n")
+
+    def exports(self):
+        """Every export noted, oldest first."""
+        log = self.path / EXPORT_LOG
+        return [json.loads(line) for line in log.read_text().splitlines() if line] if log.exists() else []
 
     def has(self, image_id):
         """True when the image is already in the collection."""

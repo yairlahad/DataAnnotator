@@ -25,11 +25,12 @@ export function radios(legend, name, options, checked) {
 export const STATUS = { auto: "#d9d9d9", edited: "#fa8c16", accepted: "#52c41a", rejected: "#ff4d4f" };  // box colour by review state
 
 export const S = {
-  collection: "", cfg: null, about: null, queue: [], filter: "all", search: "", sort: null,  // server config, image list, its filters and sort
+  collection: "", cfg: null, about: null, queue: [], sameParts: new Set(), filter: "all", search: "", sort: null,  // server config, image list, its filters and sort
   rec: null, img: null, sel: -1, list: null, history: false,     // open image, its picture, selected box, open box list / history
   undo: [], redo: [], edits: 0,                                  // edit history of the open image, edit counter for saves
   tool: "select", view: { k: 1, x: 0, y: 0 }, drag: null,        // canvas tool, zoom and pan, drag in progress
   showScores: true, showRejected: false,                         // view choices (kept, see below)
+  locked: "",                                                    // why editing is paused (a step such as export runs), or ""
 };
 
 const PREFS = "dataannotator.prefs";
@@ -42,4 +43,25 @@ export function loadPrefs() {
 export function keepPrefs() {
   // Save the view choices in this browser.
   localStorage.setItem(PREFS, JSON.stringify({ showScores: S.showScores, showRejected: S.showRejected }));
+}
+
+export function editable() {
+  // True when the collection can be changed now; else says why on screen (a step such as export is running).
+  if (S.locked) $("locked").animate([{ opacity: .3 }, { opacity: 1 }], 400);
+  return !S.locked;
+}
+
+export function lock(why) {
+  // Pause editing while a step runs (why: shown in the header), or allow it again with "".
+  S.locked = why;
+  $("locked").textContent = why;
+  document.body.classList.toggle("locked", !!why);
+}
+
+const HOW = { first: "Exported", new: "Exported to a new folder", replace: "Replaced" };  // export history words
+
+export function exportLines(exports) {
+  // A collection's exports in words, one per line, e.g. "Replaced by yair, 21 Dec 2026, 11:36".
+  const when = at => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return exports.map(h => `${HOW[h.how] || h.how} by ${h.by}, ${when(h.at)}`);
 }

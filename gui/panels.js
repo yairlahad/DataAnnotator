@@ -1,4 +1,6 @@
 // The panels around the canvas: image number in the top bar, the open image's panel, the image table, tooltips.
+import { refreshExport } from "./export.js";
+import { bindPaths, collectionCard } from "./menu.js";
 import { $, S, STATUS } from "./state.js";
 import { api, open, restoreImage } from "./api.js";
 import { closeModal, isOpen, openModal } from "./modal.js";
@@ -16,6 +18,22 @@ const COUNTS = {  // box review state -> name on the image panel, and what it me
   rejected: ["Removed", "Boxes a person marked wrong."],
 };
 const stem = name => name.replace(/\.[^.]+$/, "");
+const PARTS = /[_\-. ]+/;  // what splits a file name into its parts
+
+function sameParts(names) {
+  // The part positions that are the same in every name (e.g. "vid", the date, "C" in vid_260602_115341_C__f00000600),
+  // when all names have the same number of parts; they say nothing about one image, so they are not shown.
+  const split = names.map(n => stem(n).split(PARTS));
+  if (!split.length || split.some(p => p.length !== split[0].length)) return new Set();
+  return new Set(split[0].map((v, i) => i).filter(i => split.every(p => p[i] === split[0][i])));
+}
+
+function shortName(name) {
+  // The image's name without the parts every image shares, and numbers without their zero padding
+  // (f00000700 -> f700); the full name if nothing is left.
+  const parts = stem(name).split(PARTS).filter((v, i) => !S.sameParts.has(i)).map(p => p.replace(/^([a-z]*)0+(?=\d)/i, "$1"));
+  return parts.join("_") || stem(name);
+}
 const STATUS_ORDER = { new: 0, editing: 1, done: 2, deleted: 3 };
 const live = q => q.status !== "deleted";
 const SORT_KEYS = {  // table column -> the value it sorts by
@@ -56,6 +74,7 @@ function header(col, label, tip) {
 
 export function renderImages() {
   // The filter buttons with their counts, and the image table: name, boxes, doubt 0-100, status.
+  S.sameParts = sameParts(S.queue.map(q => q.name));
   const kept = S.queue.filter(live), done = kept.filter(q => q.status === "done").length;
   const n = { all: kept.length, todo: kept.length - done, done, deleted: S.queue.length - kept.length };
   $("filters").innerHTML = ["all", "todo", "done", "deleted"].map(f =>
@@ -63,11 +82,12 @@ export function renderImages() {
   $("images").innerHTML = `<table><thead><tr>${header("name", "Name")}${header("boxes", "Boxes")}
       ${header("doubt", "Doubt", TIPS.doubt)}${header("status", "Status", TIPS.status)}</tr></thead><tbody>` +
     shownImages().map(q => `<tr class="img ${S.rec && q.id === S.rec.id ? "cur" : ""}" data-id="${q.id}">
-       <td>${stem(q.name)}</td><td>${q.boxes}</td><td>${doubtCell(q.doubt)}</td>
+       <td class="name" title="${stem(q.name)}">${shortName(q.name)}</td><td>${q.boxes}</td><td>${doubtCell(q.doubt)}</td>
        <td>${q.state === "deleted" ? `<button class="restoreRow" data-id="${q.id}" title="Back in review">Restore</button>`
          : `<span class="state ${q.state}">${q.state}</span>`}</td></tr>`).join("") +
     `</tbody></table>`;
   if (S.rec) renderPlayer();
+  if (S.cfg) refreshExport();
 }
 
 function doubtCell(d) {
@@ -77,43 +97,10 @@ function doubtCell(d) {
   return `<span class="meter"><i style="width:${v}%;background:${c}"></i><b>${v}</b></span>`;
 }
 
-const SOURCE_TAGS = { minio: "MinIO", local: "Local" };  // source type -> its tag in the collection menu
-
 export function renderCollection() {
-  // The collection's name in the top bar, and its menu from what the server says it holds (S.about): images,
-  // formats, sizes, where its images and work live, its videos' length and segments, and every other meta field.
-  const p = S.cfg.collection, a = S.about, join = xs => xs.join(", ");
-  $("collectionName").textContent = p.name;
-  if (!a) return;
-  const length = a.seconds >= 120 ? `${(a.seconds / 60).toFixed(1)} min` : `${Math.round(a.seconds)} s`;
-  const hhmm = t => /^\d{4,6}$/.test(t) ? `${t.slice(0, 2)}:${t.slice(2, 4)}` : t;
-  const rows = [
-    ["Images", `${a.images} (${a.done} done${a.deleted ? `, ${a.deleted} deleted` : ""})`],
-    ["Formats", join(a.formats)],
-    ["Resolutions", join(a.sizes)],
-    ["Source", a.folders.map(f => `<span class="tag">${SOURCE_TAGS[f.type] || f.type || "?"}</span>` +
-       (/^https?:/.test(p.source) ? linkTo(p.source, f.folder) : pathToggle(f.folder))).join("<br>") || p.source],
-    ...(p.media === "video" ? [["Duration", length], ["Frame picking", `fixed rate, ${join(a.per_second)} per second`]] : []),
-    ["Saved in", p.path],
-    ["Edited by", join(a.editors) || "nobody yet"],
-  ];
-  const segments = a.segments.map(s => `${s.segment !== "" ? `${s.segment}` : "video"}${s.time ? ` starts ${hhmm(s.time)}` : ""}`);
-  const data = Object.entries(a.data).map(([k, vs]) => [k[0].toUpperCase() + k.slice(1), join(vs)]);
-  if (segments.length) data.push(["Segments", segments.join("<br>")]);
-  const table = rs => `<table>${rs.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>`;
-  $("collectionCard").innerHTML = `<a class="link back" href="/">&#8592; All collections</a><h2>${p.name}</h2>${table(rows)}${data.length ? `<h4>Data</h4>${table(data)}` : ""}`;
-}
-
-function linkTo(url, folder) {
-  // A web source (e.g. a MinIO console link): its folder's last two levels, opening the link in a new tab.
-  const parts = folder.split("/"), short = parts.length > 2 ? "…/" + parts.slice(-2).join("/") : folder;
-  return `<a class="path" href="${url}" target="_blank" title="${url}">${short}</a>`;
-}
-
-function pathToggle(path) {
-  // A long path shown by its last two folders; a click opens it in full to the right (scroll sideways), again closes it.
-  const parts = path.split("/"), short = parts.length > 2 ? "…/" + parts.slice(-2).join("/") : path;
-  return `<span class="path" data-short="${short}" data-full="${path}" title="Click to show the whole path">${short}</span>`;
+  // The collection's name in the top bar, and its menu from what the server says it holds (S.about).
+  $("collectionName").textContent = S.cfg.collection.name;
+  if (S.about) $("collectionCard").innerHTML = collectionCard(S.cfg, S.about, true);
 }
 
 async function openMenu() {
@@ -132,7 +119,7 @@ export function renderCurrent() {
   const r = S.rec, q = S.queue.find(x => x.id === r.id) || {}, count = st => r.annotations.filter(a => a.status === st).length;
   const name = r.path.split("/").pop();
   $("current").innerHTML = `
-    <div class="title"><span class="link" id="findRow">${stem(name)}</span><span class="grow"></span>
+    <div class="title"><span class="link name" id="findRow" title="${stem(name)}">${shortName(name)}</span><span class="grow"></span>
       <span class="doubt" data-tip="${TIPS.doubt}">Doubt ${doubtCell(q.doubt)}</span>
       <span class="state ${q.state}" data-tip="${TIPS.status}">${q.state || ""}</span></div>
     <div class="counts">${Object.entries(COUNTS).map(([st, [label, tip]]) =>
@@ -230,12 +217,5 @@ export function bindPanels() {
   });
   document.addEventListener("mousemove", showTip);
   $("collectionName").addEventListener("click", openMenu);
-  $("collectionMenu").addEventListener("click", e => {
-    const path = e.target.closest("span.path");
-    if (path) {
-      const open = path.classList.toggle("open");
-      path.textContent = open ? path.dataset.full : path.dataset.short;
-      path.title = open ? "Click to shorten" : "Click to show the whole path";
-    }
-  });
+  bindPaths($("collectionMenu"));
 }

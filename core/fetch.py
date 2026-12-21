@@ -21,18 +21,20 @@ def to_annotation(a, made_by, status):
     return Annotation(a.label, Box(a.x, a.y, a.w, a.h), 1.0, made_by, status)
 
 
-def run(collection, meta_settings, user, imported="auto", in_use=frozenset(), **source):
+def run(collection, meta_settings, user, imported="auto", in_use=frozenset(), every=100, **source):
     """Save a record for every new source image, with its meta (core/meta.py, from meta_settings); imported is the
     review status of annotations it already has (auto: check them, accepted: trust them). Images already there only
     get their meta refreshed. When the frame picking changed, frames of these videos no longer picked are removed,
     record and frame file to free the space (unless in_use: files other collections still show). Returns counts: added,
-    refreshed, removed."""
+    refreshed, removed. Prints how many images it has read every `every` images (the GUI shows it)."""
     made_by = f"import:{source.get('annotations')}"
     n = {"added": 0, "refreshed": 0, "removed": 0}
     seen, videos = set(), set()
     for img in dataio.read(**source):
         rid = image_id(img.path)
         seen.add(rid)
+        if len(seen) % every == 0:
+            print(f"{len(seen)} images read", flush=True)
         if "frame" in img.source:
             videos.add(img.source.get("path"))
         full_meta = image_meta.of(img.source, **meta_settings)

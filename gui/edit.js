@@ -1,5 +1,5 @@
 // Changing boxes: draw, move, resize, approve, remove, restore, undo / redo. Every change is saved at once.
-import { $, S } from "./state.js";
+import { $, S, editable } from "./state.js";
 import { save } from "./api.js";
 import { boxAt, byScore, canvas, cursorFor, edgesAt, norm, render, toImg, zoomTo } from "./canvas.js";
 
@@ -12,15 +12,22 @@ function remember(before) {
 }
 
 export function change(fn) {
-  // Apply an edit, keeping the previous version for undo, then save.
+  // Apply an edit, keeping the previous version for undo, then save; nothing while editing is paused.
+  if (!editable()) return;
   remember(JSON.stringify(S.rec.annotations));
+  reopen();
   fn();
   return save();
 }
 
+function reopen() {
+  // A change to a done image puts it back in review, until Complete marks it done again.
+  if (S.rec.status === "done") S.rec.status = "todo";
+}
+
 function swap(from, to) {
   // Undo or redo: go to the last version on `from`, keeping the current one on `to`.
-  if (!from.length) return;
+  if (!from.length || !editable()) return;
   to.push(JSON.stringify(S.rec.annotations));
   S.rec.annotations = JSON.parse(from.pop());
   S.sel = -1;
@@ -91,10 +98,12 @@ function onDown(e) {
   const [ix, iy] = toImg(e.offsetX, e.offsetY), at = { sx: e.offsetX, sy: e.offsetY, cx: e.clientX, cy: e.clientY };
   const pan = { mode: "pan", ...at, view: { ...S.view } };
   if (e.button !== 0) { S.drag = pan; return; }
+  if (S.tool === "draw" && !editable()) { S.drag = pan; return; }
   if (S.tool === "draw") { S.drag = { mode: "new", ...at, ix, iy, box: norm(ix, iy, ix, iy) }; return; }
   const edges = edgesAt(e.offsetX, e.offsetY), i = edges ? S.sel : boxAt(e.offsetX, e.offsetY);
   if (i < 0) { S.sel = -1; S.drag = pan; render(); return; }
   S.sel = i;
+  if (!editable()) { S.drag = pan; render(); return; }  // paused: select to look, not move
   S.drag = { mode: edges ? "resize" : "move", edges, ...at, ix, iy,
              start: { ...S.rec.annotations[i].shape }, before: JSON.stringify(S.rec.annotations) };
   render();
@@ -126,7 +135,7 @@ function onUp(e) {
       S.sel = S.rec.annotations.length - 1;
     });
     setTool("select");
-  } else if (d.mode !== "new" && moved) { remember(d.before); save(); }
+  } else if (d.mode !== "new" && moved) { remember(d.before); reopen(); save(); }
   else render();
 }
 

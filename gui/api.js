@@ -1,5 +1,5 @@
 // Talking to the server: load the image list and an image, save the open image.
-import { $, S, request } from "./state.js";
+import { $, S, editable, request } from "./state.js";
 import { fit, render } from "./canvas.js";
 import { renderCurrent, renderImages } from "./panels.js";
 
@@ -15,10 +15,12 @@ export async function save() {
   flash("saving…");
   const sent = saving.then(() => api(`/images/${id}`, { method: "PUT", json }));
   saving = sent.catch(() => {});
-  const saved = await sent;
+  let saved;
+  try { saved = await sent; } catch (err) { return flash(`not saved: ${err.message}`, 6000); }
+  if (edit === S.edits) flash("saved", 1500);  // a newer edit's save shows its own
+  if (S.cfg.exported) S.cfg.changed = true;  // the export no longer matches (the server re-checks on reload)
   if (edit !== S.edits || S.rec.id !== id) return;
   if (!S.drag) S.rec = saved;
-  flash("saved", 1500);
   await refreshRow(id);
   renderCurrent();
   render();
@@ -42,6 +44,7 @@ async function refreshRow(id) {
 
 export async function restoreImage(id) {
   // A deleted image back in review; reopen it when it is the one on screen.
+  if (!editable()) return;
   await api(`/images/${id}/restore`, { method: "POST" });
   await loadQueue();
   if (S.rec && S.rec.id === id) open(id);

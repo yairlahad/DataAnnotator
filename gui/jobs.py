@@ -12,8 +12,8 @@ MAIN = Path(__file__).resolve().parent.parent / "main.py"
 class Job:
     """Some steps run one after another on a collection, with the last line each printed (its progress)."""
 
-    def __init__(self, steps, config):
-        self.steps, self.config = steps, str(config)
+    def __init__(self, steps, config, args=()):
+        self.steps, self.config, self.args = steps, str(config), list(args)
         self.step, self.line, self.error, self.running = steps[0], "starting", "", True
         threading.Thread(target=self.run, daemon=True).start()
 
@@ -21,7 +21,7 @@ class Job:
         """Run every step in turn; stop at the first that fails and keep its last words as the error."""
         for step in self.steps:
             self.step = step
-            proc = subprocess.Popen([sys.executable, str(MAIN), step, "-c", self.config], cwd=MAIN.parent,
+            proc = subprocess.Popen([sys.executable, str(MAIN), step, "-c", self.config, *self.args], cwd=MAIN.parent,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             for line in proc.stdout:
                 if line.strip() and "warn" not in line.lower():
@@ -42,11 +42,12 @@ class Jobs:
     def __init__(self):
         self.jobs = {}
 
-    def start(self, name, steps, config):
-        """Run steps on the collection; ValueError when it already has a job running."""
+    def start(self, name, steps, config, args=()):
+        """Run steps on the collection, each with the extra command-line args; ValueError when it already has a job
+        running."""
         if self.busy(name):
             raise ValueError(f"{name} is already running {self.jobs[name].step}")
-        self.jobs[name] = Job(steps, config)
+        self.jobs[name] = Job(steps, config, args)
 
     def busy(self, name):
         """True while the collection has a job running: its images are being written, so it is not reviewed."""
