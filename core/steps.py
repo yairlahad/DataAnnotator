@@ -5,13 +5,9 @@ from datetime import datetime
 from pathlib import Path
 
 from core import annotate as annotating, config, export as exporting, fetch as fetching, plugins
+from core.config import store as collection
 
 META_SETTINGS = ("meta", "path_meta", "name_meta", "lookups")  # source keys that describe images (core/meta.py)
-
-
-def collection(cfg):
-    """The collection's store, where its review work is kept."""
-    return plugins.create("collections", cfg["collection"])
 
 
 def fetch(cfg):

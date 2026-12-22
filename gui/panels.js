@@ -1,9 +1,9 @@
 // The panels around the canvas: image number in the top bar, the open image's panel, the image table, tooltips.
 import { refreshExport } from "./export.js";
-import { bindPaths, collectionCard } from "./menu.js";
+import { bindPaths, openCollectionMenu } from "./menu.js";
 import { $, S, STATUS } from "./state.js";
-import { api, open, restoreImage } from "./api.js";
-import { closeModal, isOpen, openModal } from "./modal.js";
+import { open, restoreImage } from "./api.js";
+import { closeModal, isOpen } from "./modal.js";
 import { fit, render, zoomTo } from "./canvas.js";
 import { restore } from "./edit.js";
 
@@ -98,16 +98,8 @@ function doubtCell(d) {
 }
 
 export function renderCollection() {
-  // The collection's name in the top bar, and its menu from what the server says it holds (S.about).
+  // The collection's name in the top bar.
   $("collectionName").textContent = S.cfg.collection.name;
-  if (S.about) $("collectionCard").innerHTML = collectionCard(S.cfg, S.about, true);
-}
-
-async function openMenu() {
-  // Ask the server what the collection holds, then show the menu.
-  S.about = await api("/about");
-  renderCollection();
-  openModal("collectionMenu");
 }
 
 export const collectionOpen = () => isOpen("collectionMenu");
@@ -216,6 +208,6 @@ export function bindPanels() {
     if (e.key === "Escape") { e.target.value = S.search = ""; renderImages(); e.target.blur(); }
   });
   document.addEventListener("mousemove", showTip);
-  $("collectionName").addEventListener("click", openMenu);
+  $("collectionName").addEventListener("click", () => openCollectionMenu(S.collection, true));
   bindPaths($("collectionMenu"));
 }

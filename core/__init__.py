@@ -7,6 +7,7 @@ Steps, one per command:
     export.py     approved boxes in training formats, in the layout
 steps.py: each step from a collection's config, as main.py runs them.
 review.py: for the GUI, which images need a person first, and who changed what.
+backend.py: everything a GUI asks of the collections, as plain dicts; the GUI's server only routes to it.
 config.py: reads collection configs, and writes them for the GUI (a new collection, a new frame rate).
 export.py also knows the company's data root (DATA_ROOT) and exports into it.
 

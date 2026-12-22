@@ -9,6 +9,7 @@ from pathlib import Path
 
 import yaml
 
+from core import plugins
 from core.export import DATA_ROOT
 
 FOLDER = Path(__file__).resolve().parent.parent / "configs"  # every collection's config; the GUI writes new ones here
@@ -28,6 +29,11 @@ def load(path):
     cfg.setdefault("name", Path(path).stem)
     cfg["_file"] = str(path)  # where it was read from, so the collections next to it can be found
     return cfg
+
+
+def store(cfg):
+    """The collection's store, where its review work is kept (the collections plugin its config names)."""
+    return plugins.create("collections", cfg["collection"])
 
 
 def names(folder):

@@ -2,7 +2,7 @@
 // annotated in the background, and it opens for review when that is done).
 import { bindModals, closeModal, closeOpen, openModal } from "./modal.js";
 import { bindPaths, openCollectionMenu } from "./menu.js";
-import { $, exportLines, radios, request as call } from "./state.js";
+import { $, exportLines, newest, radios, request as call } from "./state.js";
 let polling = null, rates = [];  // the list's refresh timer; the frame rates offered
 const USED_FOR = { pool: "Pool", test: "Test" };  // export part -> its name on the page
 
@@ -50,7 +50,8 @@ function showError(name) {
 
 async function load() {
   // Draw the collection list; keep refreshing it while a collection is being fetched or annotated.
-  const { collections, tasks, fruits, per_second } = await call("/collections");
+  const current = newest("list"), { collections, tasks, fruits, per_second } = await call("/collections");
+  if (!current()) return;  // a newer refresh is on its way
   shown = collections;
   rates = per_second;
   if (!$("kinds").innerHTML) {
@@ -65,7 +66,7 @@ async function load() {
         <td>${p.name}</td><td class="src" data-name="${p.name}">${shortSource(p.source)}</td><td>${p.media}</td><td>${USED_FOR[p.part] || p.part}</td>
         <td>${progress(p)}</td>
         <td class="actions">${p.job && p.job.running ? "" : (p.media === "video"
-            ? `<button class="frames" data-name="${p.name}" data-rate="${p.per_second}" title="How frames are picked from its videos">Frames</button>` : "") +
+            ? `<button class="frames" data-name="${p.name}" data-rate="${p.per_second[0]}" title="How frames are picked from its videos">Frames</button>` : "") +
           `<button class="drop" data-name="${p.name}" title="Delete this collection">Delete</button>`}</td></tr>`).join("")}</tbody></table>`
     : `<p class="muted">No collections yet. Press New collection to start one.</p>`;
   clearTimeout(polling);

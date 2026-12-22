@@ -63,7 +63,8 @@ The model uses the GPU when one is reachable, else the CPU.
 - **Where your work is**: `collections/<collection>/`, one file per image, saved on every edit. It is on this computer
   only, so copy it (with `configs/`) somewhere safe; shared storage is planned
   ([FUTURE_IMPROVEMENTS.md](FUTURE_IMPROVEMENTS.md)).
-- **Images**: MinIO downloads and video frames are kept in `cache/`; the collection points to them, so keep it.
+- **Images**: MinIO downloads, video frames and copies of folder images (also from the share) are kept in `cache/`;
+  the collection points to them, so keep it. Review then works offline; only fetch and export need the source and share.
 - **Frames** (video): on the collections page, Frames changes how many frames are kept per second of video. New ones
   are added and annotated; frames no longer picked are removed, with any work done on them.
 - **Delete**: a collection (collections page) loses its boxes and review work; the images stay on disk. An image

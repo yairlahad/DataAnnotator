@@ -7,6 +7,17 @@ DONE_LAST = -1.0  # doubt of an image a human marked done: always at the end of 
 CONFIDENCE = 0.35  # default: model boxes scoring at least this are taken as likely right
 
 
+def unfinished(records):
+    """The images still in review: export waits until there are none."""
+    return [r for r in records if r.status not in FINISHED]
+
+
+def counts(records):
+    """How many images the collection shows (deleted ones left out), how many are done, how many deleted."""
+    return {"images": sum(r.status != "deleted" for r in records), "done": sum(r.status == "done" for r in records),
+            "deleted": sum(r.status == "deleted" for r in records)}
+
+
 def doubt(record, confidence=CONFIDENCE):
     """How much an image needs a look, 0..1: the share of its boxes not reviewed yet that score below confidence;
     1 when it has no boxes at all (fruit may have been missed); 0 when every box is reviewed."""

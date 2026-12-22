@@ -53,6 +53,15 @@ Today every collection is only on this machine (collections/<name>, git-ignored)
 - Records point to images in the local cache; a shared collection should point to their place in MinIO
   (`meta.source` already holds it).
 
+## 7. Export and publish as two steps
+Today export writes straight to the share, so it needs the VPN. Split when offline exports or other destinations
+(MinIO, another machine) are needed:
+- Build (`make export`): the layout, labels and a manifest into `exports/<collection>/<date>/`, offline.
+- Publish (`make publish`): copy the latest build to the share (first / replace / new, atomic), then `make_index.py`.
+- The GUI's Export button does both in one click; if the share is unreachable, the build is kept and the next
+  click only publishes it.
+- Open: builds link to `cache/` images (small, plus `make pack` to zip a standalone copy) or copy them.
+
 ## Other
 - Who did a change or an export is the computer's login name; people sharing one account all show as it.
 - Code tidy, agreed for later: fold core/steps.py into the step files (each reads its own part of the config);

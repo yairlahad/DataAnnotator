@@ -22,7 +22,7 @@ from dataclasses import astuple
 from datetime import datetime
 from pathlib import Path
 
-from core.review import FINISHED
+from core.review import unfinished
 
 EXPORTED = ("accepted", "edited")  # box review states that go out: approved or adjusted by a person
 AGAIN = ("new", "replace")  # how an exported collection is exported again
@@ -59,9 +59,18 @@ def latest(out, exports):
     return Path(exports[-1]["to"]) if exports else Path(out)
 
 
+def exists(path, kind="any"):
+    """Whether path is there ("dir": as a folder); False when it cannot be checked, e.g. a network share mounted
+    but out of reach (off the VPN), which raises an I/O error instead of saying no."""
+    try:
+        return Path(path).is_dir() if kind == "dir" else Path(path).exists()
+    except OSError:
+        return False
+
+
 def is_exported(out):
-    """True once the collection was exported: its export folder exists."""
-    return bool(out) and Path(out).exists()
+    """True once the collection was exported: its export folder exists (False while it cannot be reached)."""
+    return bool(out) and exists(out)
 
 
 def fingerprint(records):
@@ -82,22 +91,17 @@ def changed_since(records, last):
     return any(a.changed_at and datetime.fromisoformat(a.changed_at) > at for r in records for a in r.annotations)
 
 
-def unfinished(records):
-    """The images still in review: export waits until there are none."""
-    return [r for r in records if r.status not in FINISHED]
-
-
 def unreachable(out):
     """Why the data root cannot take an export to out, or "": not connected, or no such task/fruit folder (making
     one would scatter its layout). Exports elsewhere are not checked."""
     if not str(out).startswith(DATA_ROOT):
         return ""
-    if not Path(DATA_ROOT).is_dir():
+    if not exists(DATA_ROOT, "dir"):
         hint = (" Connect it in the file manager (Other Locations), then export again." if GVFS_SHARE.search(DATA_ROOT)
                 else " Check that its drive is connected, or set DATA_ROOT in .env.")
         return f"The export location {place(DATA_ROOT)} is not reachable from this computer.{hint}"
     fruit = Path(out).parents[1]
-    return "" if fruit.is_dir() else f"The export location has no folder {fruit.relative_to(DATA_ROOT)} for this task and fruit."
+    return "" if exists(fruit, "dir") else f"The export location has no folder {fruit.relative_to(DATA_ROOT)} for this task and fruit."
 
 
 def problem(records, out, again=None):

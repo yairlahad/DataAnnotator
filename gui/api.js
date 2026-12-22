@@ -1,5 +1,5 @@
 // Talking to the server: load the image list and an image, save the open image.
-import { $, S, editable, request } from "./state.js";
+import { $, S, editable, newest, request } from "./state.js";
 import { fit, render } from "./canvas.js";
 import { renderCurrent, renderImages } from "./panels.js";
 
@@ -52,7 +52,9 @@ export async function restoreImage(id) {
 
 export async function loadQueue() {
   // The image list, most doubtful first when the page opens; later reloads keep that order, so it does not jump.
-  const fresh = await api("/images"), pos = new Map(S.queue.map((q, i) => [q.id, i]));
+  const current = newest("queue"), fresh = await api("/images");
+  if (!current()) return;  // a newer reload is on its way
+  const pos = new Map(S.queue.map((q, i) => [q.id, i]));
   const at = q => pos.has(q.id) ? pos.get(q.id) : Infinity;
   S.queue = S.queue.length ? fresh.sort((p, q) => at(p) - at(q)) : fresh;
   renderImages();
@@ -60,12 +62,14 @@ export async function loadQueue() {
 
 export async function open(id) {
   // Show one image with its boxes, fitted to the window; the address keeps it, so a reload opens it again.
-  S.rec = await api(`/images/${id}`);
+  const current = newest("image"), rec = await api(`/images/${id}`);
+  if (!current()) return;  // another image was opened meanwhile
+  S.rec = rec;
   if ((S.rec.status === "deleted") !== (S.filter === "deleted")) S.filter = S.rec.status === "deleted" ? "deleted" : "all";  // its row in view
   history.replaceState(null, "", `#${id}`);
   S.sel = -1; S.undo = []; S.redo = []; S.list = null;
-  S.img = new Image();
-  S.img.onload = () => { fit(); render(); renderCurrent(); };
+  const img = S.img = new Image();
+  img.onload = () => { if (S.img === img) { fit(); render(); renderCurrent(); } };  // not a picture since replaced
   S.img.src = `/api/collections/${S.collection}/images/${id}/file`;
   renderImages();
 }

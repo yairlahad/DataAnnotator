@@ -12,6 +12,15 @@ export async function request(path, { method = "GET", json } = {}) {
   return body;
 }
 
+const asked = {};  // kind of request -> how many were made, so only the newest one's answer is used
+
+export function newest(kind) {
+  // A check for a request of this kind about to be made: true only while no newer one of the kind was made since, so
+  // a slow answer (e.g. a collection on an unreachable share) never shows over a newer one the person asked for.
+  const n = asked[kind] = (asked[kind] || 0) + 1;
+  return () => asked[kind] === n;
+}
+
 export function radios(legend, name, options, checked) {
   // A group of option buttons. An option is a value shown as it is, or [value, label], or [value, label, true] for
   // one that is coming later (shown, not choosable).
@@ -25,7 +34,7 @@ export function radios(legend, name, options, checked) {
 export const STATUS = { auto: "#d9d9d9", edited: "#fa8c16", accepted: "#52c41a", rejected: "#ff4d4f" };  // box colour by review state
 
 export const S = {
-  collection: "", cfg: null, about: null, queue: [], sameParts: new Set(), filter: "all", search: "", sort: null,  // server config, image list, its filters and sort
+  collection: "", cfg: null, queue: [], sameParts: new Set(), filter: "all", search: "", sort: null,  // server config, image list, its filters and sort
   rec: null, img: null, sel: -1, list: null, history: false,     // open image, its picture, selected box, open box list / history
   undo: [], redo: [], edits: 0,                                  // edit history of the open image, edit counter for saves
   tool: "select", view: { k: 1, x: 0, y: 0 }, drag: null,        // canvas tool, zoom and pan, drag in progress

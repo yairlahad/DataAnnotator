@@ -15,7 +15,8 @@ and a review page. What comes next is in FUTURE_IMPROVEMENTS.md.
 - `dataio/` (getting images from a source in a format) imports nothing from `core/`: it may become its own repo.
 - What an image is (farm, country, date ...) is decided only in `core/meta.py`.
 - The collection is the only source of truth; exports are derived and never edited.
-- The GUI reaches the collection only through `gui/server.py`'s API; another GUI can replace it.
+- The GUI reaches the collection only through `gui/server.py`'s API, which only routes to `core/backend.py`;
+  another GUI can replace it.
 - Format (exporter) and layout (path template in config) stay independent.
 - Settings go in `configs/<collection>.yaml`; facts the code relies on stay as constants next to that code.
 - Every function says its intent in a 1-3 line docstring. Docs say intent, not mechanics.

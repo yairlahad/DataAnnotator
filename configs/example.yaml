@@ -20,7 +20,7 @@ collection:
 source:
   path: /path/to/images             # a folder, or a MinIO console link in quotes (login: MINIO_HANGAR_USER / _PASSWORD)
   media: images                    # images | video
-  cache: ./cache                   # folder for MinIO downloads and video frames; records point here, keep it
+  cache: ./cache                   # MinIO downloads, video frames, copies of folder images; records point here, keep it
   # Given to every image it brings: describes the data, one key per level of the export layout.
   meta:
     fruit: oranges
