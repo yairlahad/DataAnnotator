@@ -9,49 +9,22 @@ A first export writes a new folder. A collection already exported is exported ag
 next free folder beside it, or "replace", which updates the old folder in place with only what changed (images are
 never changed, so only missing ones are copied; label files and video.json are compared; deleted images go).
 """
+import getpass
 import hashlib
 import json
-import os
 import re
 import shutil
-import subprocess
-import sys
 import tempfile
 from collections import defaultdict
 from dataclasses import astuple
 from datetime import datetime
 from pathlib import Path
 
+from core import config, plugins, share
 from core.review import unfinished
 
 EXPORTED = ("accepted", "edited")  # box review states that go out: approved or adjusted by a person
 AGAIN = ("new", "replace")  # how an exported collection is exported again
-# The company's training data root (layout in its README.md). It differs per computer and may move to another
-# machine, so .env can set it (DATA_ROOT); this is where it is today.
-DATA_ROOT = os.environ.get("DATA_ROOT") or \
-    "/run/user/1000/gvfs/smb-share:server=10.10.20.160,share=rnd/Development/AI/data/training_data_updated"
-GVFS_SHARE = re.compile(r"smb-share:server=([^,/]+),share=([^,/]+)")  # how the file manager names a mounted share
-
-
-def place(path):
-    """Where a path lives, as a person would name it: smb://server/share for a network share, else the path."""
-    m = GVFS_SHARE.search(str(path))
-    return f"smb://{m[1]}/{m[2]}" if m else str(path)
-
-
-def machine(path):
-    """The short name people call a network share's machine, e.g. 160 for 10.10.20.160; "" when not on a share."""
-    m = GVFS_SHARE.search(str(path))
-    return (m[1].rsplit(".", 1)[-1] if re.fullmatch(r"[\d.]+", m[1]) else m[1]) if m else ""
-
-
-def where(out):
-    """An export folder as a person reads it, e.g. "160: OD/oranges/pool/x" (its levels under the data root); else
-    the path."""
-    if str(out).startswith(DATA_ROOT):
-        rel = "/".join(Path(out).relative_to(DATA_ROOT).parts)
-        return f"{machine(DATA_ROOT)}: {rel}" if machine(DATA_ROOT) else rel
-    return place(out)
 
 
 def latest(out, exports):
@@ -59,18 +32,9 @@ def latest(out, exports):
     return Path(exports[-1]["to"]) if exports else Path(out)
 
 
-def exists(path, kind="any"):
-    """Whether path is there ("dir": as a folder); False when it cannot be checked, e.g. a network share mounted
-    but out of reach (off the VPN), which raises an I/O error instead of saying no."""
-    try:
-        return Path(path).is_dir() if kind == "dir" else Path(path).exists()
-    except OSError:
-        return False
-
-
 def is_exported(out):
     """True once the collection was exported: its export folder exists (False while it cannot be reached)."""
-    return bool(out) and exists(out)
+    return bool(out) and share.exists(out)
 
 
 def fingerprint(records):
@@ -91,26 +55,13 @@ def changed_since(records, last):
     return any(a.changed_at and datetime.fromisoformat(a.changed_at) > at for r in records for a in r.annotations)
 
 
-def unreachable(out):
-    """Why the data root cannot take an export to out, or "": not connected, or no such task/fruit folder (making
-    one would scatter its layout). Exports elsewhere are not checked."""
-    if not str(out).startswith(DATA_ROOT):
-        return ""
-    if not exists(DATA_ROOT, "dir"):
-        hint = (" Connect it in the file manager (Other Locations), then export again." if GVFS_SHARE.search(DATA_ROOT)
-                else " Check that its drive is connected, or set DATA_ROOT in .env.")
-        return f"The export location {place(DATA_ROOT)} is not reachable from this computer.{hint}"
-    fruit = Path(out).parents[1]
-    return "" if exists(fruit, "dir") else f"The export location has no folder {fruit.relative_to(DATA_ROOT)} for this task and fruit."
-
-
 def problem(records, out, again=None):
     """Why the collection cannot be exported to out now, in words for a person, or "" when it can."""
     if left := unfinished(records):
         return f"{len(left)} images are not done yet: complete them first."
     if is_exported(out) and again not in AGAIN:
-        return f"It is already exported to {where(out)}; export it again as a new folder or replacing that one."
-    return unreachable(out)
+        return f"It is already exported to {share.where(out)}; export it again as a new folder or replacing that one."
+    return share.unreachable(out)
 
 
 def next_version(out):
@@ -129,7 +80,20 @@ def target(out, again):
     return next_version(out) if out.exists() and again == "new" else out
 
 
-def run(records, exporters, classes, layout, part, out, again=None):
+def export(cfg, again=None):
+    """The finished collection into its export folder (beside the last one when exported again apart), noted in the
+    collection; then the data root's index."""
+    e, store = cfg["export"], config.store(cfg)
+    records = list(store.records())
+    out = build(records, [plugins.create("exporters", {"name": f}) for f in e["formats"]], list(cfg["classes"]),
+                e.get("layout", ""), e.get("part", "pool"), latest(e["out"], store.exports()), again)
+    store.log_export({"at": datetime.now().isoformat(timespec="minutes"), "by": getpass.getuser(),
+                      "how": again or "first", "to": str(out), "state": fingerprint(records)})
+    print(f"exported to {share.where(out)}", flush=True)
+    share.refresh_index(out)
+
+
+def build(records, exporters, classes, layout, part, out, again=None):
     """Export the finished collection and return the folder it went to (beside out for again="new"); ValueError
     with the reason, in words for a person, when it cannot."""
     records = list(records)
@@ -142,7 +106,7 @@ def run(records, exporters, classes, layout, part, out, again=None):
         else:
             write_new(records, exporters, classes, layout, part, new)
     except OSError as err:
-        raise ValueError(f"could not write to {where(new)}: {err.strerror or err}. "
+        raise ValueError(f"could not write to {share.where(new)}: {err.strerror or err}. "
                          "Check the folder can be written, then export again.") from None
     return new
 
@@ -190,20 +154,6 @@ def sync(staging, out):
         elif p.is_dir() and not any(p.iterdir()):
             p.rmdir()
     return n
-
-
-def refresh_index(out):
-    """Rebuild the index of the data root's fruit folder the export went into (<fruit>/<part>/<collection>), as its
-    README asks after adding videos; nothing where there is no make_index.py."""
-    fruit = Path(out).parents[1]
-    if (fruit / "make_index.py").is_file():
-        print(f"updating the index of {fruit.name} (reads every label there; a few minutes on a network share)", flush=True)
-        done = subprocess.run([sys.executable, "make_index.py"], cwd=fruit, capture_output=True, text=True)
-        if done.returncode:
-            why = (done.stderr or done.stdout).strip().splitlines()[-1:] or ["no message"]
-            raise ValueError(f"the export is written, but rebuilding the index of {fruit.name} failed ({why[0]}). "
-                             "Export again (Replace) later to rebuild it.")
-        print(done.stdout.strip(), flush=True)
 
 
 def folder(layout, record, part):

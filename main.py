@@ -1,53 +1,65 @@
-"""DataAnnotator: label images fast. A collection's flow, one step per command, all settings from its config:
+"""DataAnnotator: label images fast. A collection's flow, one command each, all settings from its config
+(configs/<collection>.yaml):
 
-    load      configs/<collection>.yaml
-    fetch     bring the source's new images into the collection
-    annotate  the model draws its boxes on every image still to review
-    (review)  a person checks the boxes in the GUI (serve)
-    export    the finished collection into the company's training data
+    fetch → filter → annotate → review in the GUI (serve) → export
 
-    python main.py fetch    -c configs/<collection>.yaml
-    python main.py annotate -c configs/<collection>.yaml
-    python main.py prepare  -c configs/<collection>.yaml    fetch, then annotate (what New collection runs)
-    python main.py export   -c configs/<collection>.yaml [--again new|replace]
-    python main.py serve   [-c configs/<collection>.yaml]   the GUI at http://localhost:8000
+    python main.py <command> -c configs/<collection>.yaml
 """
 import argparse
+import inspect
+from pathlib import Path
 
-from core import config, export, steps
-from gui import server
+from core import config
+from core.annotate import annotate
+from core.export import AGAIN, export
+from core.fetch import fetch
+from core.filter import filter_frames
+from gui.server import PORT, serve
 
-COMMANDS = ("fetch", "annotate", "prepare", "export", "serve")
+
+def prepare(cfg):
+    """Fetch, filter, then annotate: what a new collection runs before it can be reviewed."""
+    fetch(cfg)
+    filter_frames(cfg)
+    annotate(cfg)
+
+
+COMMANDS = {  # the flow, in order
+    "fetch": fetch,             # bring the source's images in
+    "filter": filter_frames,    # drop blurry and near-copy video frames
+    "annotate": annotate,       # the model draws boxes
+    "prepare": prepare,         # fetch, filter, annotate (what New collection runs)
+    "serve": serve,             # a person reviews and fixes them in the GUI
+    "export": export,           # into the company's training data
+}
 
 
 def main():
-    """Run the step asked for on the collection."""
+    """Run the command asked for on the collection, with the options it takes."""
     args = arguments()
-    cfg = config.load(args.config) if args.config else None
+    run = COMMANDS[args.command]
     try:
-        if args.command == "serve":
-            server.serve(cfg, args.port)
-        if args.command in ("fetch", "prepare"):
-            steps.fetch(cfg)
-        if args.command in ("annotate", "prepare"):
-            steps.annotate(cfg)
-        if args.command == "export":
-            steps.export(cfg, args.again)
+        run(config.load(args.config) if args.config else None,
+            **{k: v for k, v in vars(args).items() if k in inspect.signature(run).parameters})
     except ValueError as err:
         raise SystemExit(f"{args.command} stopped: {err}")
 
 
 def arguments():
-    """The command line: the step, the collection's config (optional for serve), and step options."""
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=COMMANDS)
+    """The command line: the command, the collection's config (optional for serve), and command options."""
+    listed = "\n".join(f"  {n:9} {' '.join(f.__doc__.split()).split('. ')[0]}" for n, f in COMMANDS.items())
+    p = argparse.ArgumentParser(description=f"{__doc__}\ncommands:\n{listed}\n",
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("command", choices=COMMANDS, metavar="command")
     p.add_argument("-c", "--config", help="the collection's config; optional for serve")
-    p.add_argument("--port", type=int, default=server.PORT, help="serve only")
-    p.add_argument("--again", choices=export.AGAIN, help="export only, for a collection already exported: as a new "
-                                                         "folder beside it, or replacing it")
+    p.add_argument("--port", type=int, default=PORT, help="serve only")
+    p.add_argument("--again", choices=AGAIN, help="export only, for a collection already exported: as a new folder "
+                                                  "beside it, or replacing it")
     args = p.parse_args()
     if not args.config and args.command != "serve":
         p.error(f"{args.command} needs -c <config>")
+    if args.config and not Path(args.config).is_file():
+        p.error(f"no collection {Path(args.config).stem}; there are: {', '.join(config.names(Path(args.config).parent))}")
     return args
 
 

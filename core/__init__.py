@@ -1,15 +1,15 @@
-"""DataAnnotator core: the steps and the swappable parts they use.
+"""DataAnnotator core: the commands main.py runs and the swappable parts they use.
 
-Steps, one per command:
+One file per command, each with its function that takes a collection's config (main.py lists them):
     fetch.py      images (and annotations they already have) into the collection, through dataio/; frames
                   no longer picked are removed
+    filter.py     blurry and near-copy video frames moved to Deleted, restorable
     annotate.py   the model's boxes on the images still to review
     export.py     approved boxes in training formats, in the layout
-steps.py: each step from a collection's config, as main.py runs them.
 review.py: for the GUI, which images need a person first, and who changed what.
 backend.py: everything a GUI asks of the collections, as plain dicts; the GUI's server only routes to it.
 config.py: reads collection configs, and writes them for the GUI (a new collection, a new frame rate).
-export.py also knows the company's data root (DATA_ROOT) and exports into it.
+share.py: the company's training data share (DATA_ROOT): reachable or not, how places on it are named, its index.
 
 Swappable parts, each picked by name in the config (plugins.py):
     collections/   where the collection's work is kept (the one source of truth)

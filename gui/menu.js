@@ -16,8 +16,11 @@ function collectionCard(a, back) {
     ["Resolutions", join(a.sizes)],
     ["Source", a.folders.map(f => `<span class="tag">${SOURCE_TAGS[f.type] || f.type || "?"}</span>` +
        (/^https?:/.test(a.source) ? linkTo(a.source, f.folder) : pathToggle(f.folder))).join("<br>") || a.source],
-    ...(a.media === "video" ? [["Duration", length], ["Frame picking", `fixed rate, ${join(a.per_second)} per second`]] : []),
-    ["Saved in", a.path],
+    ...(a.media === "video" ? [["Duration", length], ["Frame picking", `fixed rate, ${join(a.per_second)} per second` + (Object.keys(a.dropped).length
+       ? `; dropped ${Object.entries(a.dropped).map(([why, n]) => `${n} ${why}`).join(", ")} (under Deleted)` : "")]] : []),
+    ["Images read from", a.images_in.map(f => pathToggle(f.folder) +
+       (f.share ? ` <b class="changedNote">on ${f.share}: needs the VPN</b>` : "")).join("<br>")],
+    ["Labels saved in", a.path],
     ["Exported to", a.exported ? [a.export_to, ...exportLines(a.exports),
       ...(a.changed ? [`<b class="changedNote">Changed since this export</b>`] : [])].join("<br>") : "not yet"],
     ["Edited by", join(a.editors) || "nobody yet"],

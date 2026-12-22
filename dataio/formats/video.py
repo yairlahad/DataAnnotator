@@ -19,8 +19,10 @@ def read(root, cache="cache", frame_step=10, include="*", frames=None):
     the video is (frames per second, frame count, the step kept)."""
     for video in files_under(root, SUFFIXES, include):
         info = video_info(video)
-        step = step_of(info["fps"], frame_step, frames or {})
-        for frame, image in cut_frames(video, frames_dir(video, cache), step, info["frames"]):
+        frames = frames or {}
+        step = step_of(info["fps"], frame_step, frames)
+        cut = cut_frames(video, frames_dir(video, cache), step, info["frames"])
+        for frame, image in cut:
             yield image, [], video, {"frame": frame, **info, "frame_step": step}
 
 

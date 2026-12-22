@@ -23,7 +23,7 @@ from gui.jobs import Jobs
 HERE = Path(__file__).parent
 PAGE_FILES = {".html", ".js", ".css"}  # what the page may load from this folder
 NO_CACHE = {"Cache-Control": "no-cache"}  # the browser re-checks the page files, so a reload always gets the latest
-NEW_STEPS = ["prepare"]  # what a new collection runs before it can be reviewed: fetch, then annotate (main.py)
+NEW_STEPS = ["prepare"]  # what a new collection runs before it can be reviewed: fetch, filter, annotate (main.py)
 CONFIGS_ENV = "DATAANNOTATOR_CONFIGS"  # tells the reloading server where the configs are
 PORT = 8000
 
@@ -84,11 +84,11 @@ def create_app(configs, user):
 
     @app.post("/api/collections")
     def new_collection(body: dict):
-        """A new collection from the New collection form (name, source, media, task, fruit, part, per_second for a video); its
+        """A new collection from the New collection form (name, source, media, task, fruit, part, per_second and frames filters off for a video); its
         images are then fetched and annotated in the background."""
         with answered():
             path = backend.create(body["name"].strip(), body["source"].strip(), body["media"], body["task"],
-                                  body["fruit"], body["part"], body.get("per_second"))
+                                  body["fruit"], body["part"], body.get("per_second"), body.get("frames"))
         jobs.start(path.stem, NEW_STEPS, path)
         return {"created": path.stem}
 

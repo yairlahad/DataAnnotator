@@ -5,9 +5,10 @@ Errors: NotFound for an unknown collection or image, ValueError for a request th
 for a person).
 """
 import os
+from collections import Counter
 from pathlib import Path
 
-from core import config, export, review
+from core import config, export, review, share
 from core.schema import from_dict, to_dict
 
 
@@ -20,6 +21,15 @@ def info(cfg):
     return {"name": cfg["name"], "source": cfg["source"].get("path", ""), "media": cfg["source"].get("media", "images")}
 
 
+def images_in(cfg, records):
+    """Where the image files are read from now: the folder shared by those in the cache, and by those still elsewhere
+    (e.g. a share, fetched before images were copied), with the share's machine ("" when local)."""
+    cache = Path(cfg["source"].get("cache", "cache")).resolve()
+    inside = [str(Path(r.path).parent) for r in records if Path(r.path).is_relative_to(cache)]
+    outside = [str(Path(r.path).parent) for r in records if not Path(r.path).is_relative_to(cache)]
+    return [{"folder": f, "share": share.machine(f)} for f in (os.path.commonpath(g) for g in (inside, outside) if g)]
+
+
 def row(record, confidence):
     """One line of the image table: name, box count, doubt, review state."""
     return {"id": record.id, "name": Path(record.path).name, "boxes": sum(a.status != "rejected" for a in record.annotations),
@@ -29,7 +39,8 @@ def row(record, confidence):
 def overview(cfg, records, full=False):
     """A collection in short, for the collections list: where its images come from, its part, its images counted, the
     frame rates kept. full adds its menu: formats, sizes, source folders (one per source type: the folder all its
-    images share), editors, video length, segments with their start times, and every other meta field's values."""
+    images share), editors, video length, frames picking dropped by why, segments with their start times, and every
+    other meta field's values."""
     uniq = lambda xs: sorted({x for x in xs if x not in (None, "")}, key=str)
     src = lambda r: r.meta.get("source", {})
     videos = {src(r)["path"]: src(r) for r in records if "fps" in src(r)}
@@ -46,8 +57,11 @@ def overview(cfg, records, full=False):
     return {**short, "formats": uniq(Path(r.path).suffix[1:].upper() for r in records),
             "sizes": uniq(f"{r.width} × {r.height}" for r in records),
             "folders": [{"type": t, "folder": os.path.commonpath(sorted(fs))} for t, fs in sorted(folders.items())],
+            "images_in": images_in(cfg, records),
             "editors": uniq(h["by"] for r in records for h in r.history),
             "seconds": sum(v["frames"] / v["fps"] for v in videos.values()),
+            "dropped": dict(Counter(r.history[-1]["event"].split()[1] for r in records if r.status == "deleted"
+                                    and r.history[-1].get("event", "").startswith("dropped:"))),  # e.g. {"blurry": 3}
             "segments": [{"segment": g, "time": t} for g, t in segments if g or t],
             "data": {k: uniq(str(meta(r).get(k)) for r in records if meta(r).get(k) is not None)
                      for k in dict.fromkeys(k for r in records for k in meta(r)) if k not in ("time", "segment")}}
@@ -59,7 +73,7 @@ def export_state(cfg, store):
     log = store.exports()
     out = export.latest(cfg["export"]["out"], log)
     exported = bool(log)
-    return {"exported": exported, "export_to": export.where(out),
+    return {"exported": exported, "export_to": share.where(out),
             "changed": exported and export.changed_since(store.records(), log[-1] if log else None),
             "exports": [{k: h[k] for k in ("at", "by", "how")} for h in log]}
 
@@ -122,9 +136,9 @@ class Backend:
         return {**overview(cfg, store.records(), full=True), "path": cfg["collection"].get("path", ""),
                 **export_state(cfg, store)}
 
-    def create(self, name, source, media, task, fruit, part, per_second=None):
+    def create(self, name, source, media, task, fruit, part, per_second=None, frames=None):
         """A new collection's config file (its images still to fetch and annotate); ValueError when it cannot be."""
-        return config.new(self.configs, name, source, media, task, fruit, part, per_second)
+        return config.new(self.configs, name, source, media, task, fruit, part, per_second, frames)
 
     def delete(self, name):
         """Delete a collection: its config and its review work; the images on disk stay."""

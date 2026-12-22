@@ -48,6 +48,7 @@ example, then run the steps:
     cp configs/example.yaml configs/<collection>.yaml
 
     make fetch    <collection>   # bring the images in
+    make filter   <collection>   # (videos) move blurry and near-copy frames to Deleted, restorable
     make annotate <collection>   # the model draws boxes
     make serve    <collection>   # review at http://localhost:8000
     make export   <collection>   # when every image is done

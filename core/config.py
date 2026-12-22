@@ -9,8 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from core import plugins
-from core.export import DATA_ROOT
+from core import plugins, share
 
 FOLDER = Path(__file__).resolve().parent.parent / "configs"  # every collection's config; the GUI writes new ones here
 TEMPLATE = "example"  # the config every new collection starts from; not a collection itself
@@ -41,9 +40,9 @@ def names(folder):
     return sorted(p.stem for p in Path(folder).glob("*.yaml") if p.stem != TEMPLATE)
 
 
-def new(folder, name, source, media, task, fruit, part, per_second=None):
+def new(folder, name, source, media, task, fruit, part, per_second=None, frames=None):
     """Write the config of a new collection from the template and return its path; per_second is the frame rate kept
-    from a video. ValueError for a bad name, a name already taken, or an unknown task or fruit."""
+    from a video, frames its other frame settings (e.g. a filter off: {"blur": 0}). ValueError for a bad name, a name already taken, or an unknown task or fruit."""
     path = Path(folder) / f"{name}.yaml"
     if not NAME.match(name):
         raise ValueError("a collection name has letters, digits, _ . - only")
@@ -62,10 +61,10 @@ def new(folder, name, source, media, task, fruit, part, per_second=None):
     cfg["source"] = {"path": source, "media": media, "cache": cfg["source"].get("cache", "./cache"),
                      **(FLIGHT_VIDEO if media == "video" else {}), "meta": {"fruit": fruit}}
     if media == "video":
-        cfg["source"]["frames"] = {"per_second": float(per_second or PER_SECOND[0])}
+        cfg["source"]["frames"] = {"per_second": float(per_second or PER_SECOND[0]), **(frames or {})}
     cfg["annotator"]["prompts"] = {label: {"prompt": label, "threshold": threshold}}
     # The data root's README: frame + YOLO .txt + video.json per video folder (core/meta.py names it)
-    cfg["export"].update(out=f"{DATA_ROOT}/{task}/{fruit}/{part}/{name}", part=part, formats=["yolo"],
+    cfg["export"].update(out=f"{share.DATA_ROOT}/{task}/{fruit}/{part}/{name}", part=part, formats=["yolo"],
                          layout="{video}")
     path.write_text(yaml.safe_dump(cfg, sort_keys=False))
     return path
@@ -79,7 +78,7 @@ def set_rate(folder, name, per_second):
     if cfg["source"].get("media") != "video":
         raise ValueError("only a video collection has a frame rate")
     cfg["source"].pop("frame_step", None)
-    cfg["source"]["frames"] = {"per_second": float(per_second)}
+    cfg["source"]["frames"] = {**(cfg["source"].get("frames") or {}), "per_second": float(per_second)}  # filters kept
     path.write_text(yaml.safe_dump(cfg, sort_keys=False))
     return path
 

@@ -58,7 +58,7 @@ async function load() {
     $("kinds").innerHTML = radios("Media", "media", ["video", "images"], "video") +
       radios("Task", "task", tasks, tasks[0][0]) + radios("Fruit", "fruit", fruits, fruits[0]) +
       radios("Used for", "part", Object.entries(USED_FOR), "pool");
-    $("videoOnly").innerHTML = picking(rates[0]);
+    $("videoOnly").innerHTML = `<fieldset><legend>Frames</legend><div class="row">${picking(rates[0]) + filters()}</div></fieldset>`;
   }
   $("collectionList").innerHTML = collections.length ? `<table><thead><tr><th>Name</th><th>Source</th><th>Media</th>
       <th>Used for</th><th>Progress</th><th></th></tr></thead><tbody>${collections.map(p => `
@@ -85,6 +85,7 @@ async function create(e) {
   // Send the form; on success close it and watch the new collection being prepared.
   e.preventDefault();
   const form = Object.fromEntries(new FormData($("newForm")));
+  form.frames = Object.fromEntries(FILTERS.filter(([k]) => !form[`frames.${k}`]).map(([k]) => [k, 0]));  // the ones off
   try {
     await call("/collections", { method: "POST", json: form });
     closeNew();
@@ -104,9 +105,17 @@ $("newCollection").onclick = () => openModal("newModal", clearNew);
 $("cancelNew").onclick = closeNew;
 $("newForm").onsubmit = create;
 $("browse").onclick = browse;
+const FILTERS = [["blur", "Blurry"], ["copies", "Near-copy"]];  // frame filters (core/filter.py): config key, label
+
+function filters() {
+  // The New collection form's Filters section: one on/off toggle per frame filter, on by default.
+  return `<fieldset><legend>Filters</legend>${FILTERS.map(([key, label]) =>
+    `<label class="toggle"><span>${label}</span><input type="checkbox" name="frames.${key}" checked></label>`).join("")}</fieldset>`;
+}
+
 function picking(current) {
   // The frame picking choices for a video: the way frames are picked (only a fixed rate today), and the rate.
-  return radios("Frame picking", "picking", [["rate", "Fixed rate"], ["scene", "A few per scene (later)", true]], "rate") +
+  return radios("Picking method", "picking", [["rate", "Fixed rate"], ["scene", "A few per scene (later)", true]], "rate") +
     radios("Frames per second of video", "per_second", rates, current);
 }
 

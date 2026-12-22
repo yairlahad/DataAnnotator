@@ -5,7 +5,23 @@ dropped, so running again, or on labelled images, only adds what is missing.
 """
 from PIL import Image
 
+from core import config, plugins
+
 SAME_BOX_IOU = 0.5  # above this overlap, two boxes are the same object
+
+
+def annotate(cfg):
+    """The model's boxes on every image still to review."""
+    images, boxes = draw_boxes(plugins.create("annotators", annotator_settings(cfg)), config.store(cfg))
+    print(f"annotated {images} images, {boxes} boxes added", flush=True)
+
+
+def annotator_settings(cfg):
+    """The annotator's settings for its create(); ValueError when it would draw a class the collection does not have
+    (its boxes would never be exported). Confidence is left out: review uses it, not the model."""
+    if unknown := set(cfg["annotator"].get("prompts", {})) - set(cfg["classes"]):
+        raise ValueError(f"annotator prompts {sorted(unknown)} are not in classes {cfg['classes']}")
+    return {k: v for k, v in cfg["annotator"].items() if k != "confidence"}
 
 
 def iou(a, b):
@@ -30,7 +46,7 @@ def annotate_one(annotator, record):
     return len(found)
 
 
-def run(annotator, collection, every=50):
+def draw_boxes(annotator, collection, every=50):
     """Annotate every image still "todo"; prints progress every `every` images. Returns (images, boxes added)."""
     todo = [r for r in collection.records() if r.status == "todo"]
     added = 0

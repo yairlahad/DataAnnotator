@@ -64,8 +64,7 @@ Today export writes straight to the share, so it needs the VPN. Split when offli
 
 ## Other
 - Who did a change or an export is the computer's login name; people sharing one account all show as it.
-- Code tidy, agreed for later: fold core/steps.py into the step files (each reads its own part of the config);
-  merge core/schema.py and core/meta.py into one file about an image.
+- Code tidy, agreed for later: merge core/schema.py and core/meta.py into one file about an image.
 - Docker (parked): `run.sh`: test it (needs the user in the docker group, and the NVIDIA container toolkit for the GPU, else annotate
   runs on the CPU); let `serve` run with no config (the collections page); New collection in the container sees only
   the folders mounted, so mount the folders a new local source needs.

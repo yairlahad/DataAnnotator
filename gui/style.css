@@ -207,6 +207,11 @@ button.why { border: 0; background: none; color: #1890ff; cursor: pointer; paddi
 #newForm legend { padding: 0 4px; color: #595959; font-size: 12px; }
 #newForm label.radio { flex: none; flex-direction: row; justify-content: flex-start; align-items: center; gap: 6px; color: #262626; font-size: 13px; padding: 2px 0; cursor: pointer; }
 #newForm label.radio input { flex: none; height: auto; margin: 0; }
+#newForm label.toggle { flex: none; flex-direction: row; justify-content: space-between; align-items: center; gap: 12px; color: #262626; font-size: 13px; padding: 2px 0; cursor: pointer; }
+#newForm label.toggle input { appearance: none; flex: none; position: relative; width: 28px; height: 16px; padding: 0; margin: 0; border: none; border-radius: 8px; background: #d9d9d9; cursor: pointer; transition: background .15s; }
+#newForm label.toggle input::before { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
+#newForm label.toggle input:checked { background: #1890ff; }
+#newForm label.toggle input:checked::before { left: 14px; }
 #crumb .slash { margin: 0 6px; color: #bfbfbf; }
 #crumb a { text-decoration: none; }
 #newError { color: #d9363e; font-size: 12px; }

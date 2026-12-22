@@ -4,16 +4,34 @@ Where and what the images are is dataio's job (dataio/__init__.py); this step on
 record points to a file in the cache (an image from a folder or a network share is copied there), so a collection's
 review works offline.
 """
+import getpass
 import hashlib
 import shutil
 from pathlib import Path
 
-COPIES = "images"  # the cache's folder for images copied from folders, one file per image id
-
 import dataio
 from dataio.formats import image_size
-from core import meta as image_meta
+from core import config, meta as image_meta
 from core.schema import Annotation, Box, ImageRecord
+
+COPIES = "images"  # the cache's folder for images copied from folders: <id>/<its name>, one per image
+META_SETTINGS = ("meta", "path_meta", "name_meta", "lookups")  # source keys that describe images (core/meta.py)
+
+
+def fetch(cfg):
+    """Bring the source's new images into the collection."""
+    source = dict(cfg["source"])
+    meta_settings = {k: source.pop(k) for k in META_SETTINGS if k in source}
+    n = add_images(config.store(cfg), {**meta_settings, "collection": cfg["name"]}, getpass.getuser(),
+                   in_use=images_of_others(cfg), **source)
+    print(", ".join(f"{k} {v}" for k, v in n.items() if v or k == "added") + " images", flush=True)
+
+
+def images_of_others(cfg):
+    """The image files the other collections (configs beside cfg's) point to, so fetch never deletes them."""
+    folder = Path(cfg["_file"]).parent
+    others = [config.load(folder / f"{n}.yaml") for n in config.names(folder) if n != cfg["name"]]
+    return {r.path for o in others for r in config.store(o).records()}
 
 
 def image_id(path):
@@ -27,7 +45,7 @@ def kept(path, rid, cache):
     path, cache = Path(path).resolve(), Path(cache).resolve()
     if path.is_relative_to(cache):
         return path
-    copy = cache / COPIES / f"{rid}{path.suffix.lower()}"
+    copy = cache / COPIES / rid / path.name  # its own name kept: export names files by it
     if not copy.exists():
         copy.parent.mkdir(parents=True, exist_ok=True)
         part = copy.with_suffix(".part")  # a copy cut short is never taken for the image
@@ -41,7 +59,7 @@ def to_annotation(a, made_by, status):
     return Annotation(a.label, Box(a.x, a.y, a.w, a.h), 1.0, made_by, status)
 
 
-def run(collection, meta_settings, user, imported="auto", in_use=frozenset(), every=100, **source):
+def add_images(collection, meta_settings, user, imported="auto", in_use=frozenset(), every=100, **source):
     """Save a record for every new source image, with its meta (core/meta.py, from meta_settings); imported is the
     review status of annotations it already has (auto: check them, accepted: trust them). Images already there only
     get their meta refreshed, and their file copied into the cache when it was not yet. When the frame picking changed, frames of these videos no longer picked are removed,
@@ -68,7 +86,8 @@ def run(collection, meta_settings, user, imported="auto", in_use=frozenset(), ev
             continue
         anns = [to_annotation(a, made_by, imported) for a in img.annotations]
         w, h = image_size(img.path)
-        collection.save(ImageRecord(rid, path, w, h, full_meta, anns))
+        record = ImageRecord(rid, path, w, h, full_meta, anns)
+        collection.save(record)
         n["added"] += 1
     for record in collection.records():
         src = record.meta.get("source", {})

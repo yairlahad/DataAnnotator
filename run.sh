@@ -54,7 +54,6 @@ gpu() {
 
 [ $# -eq 2 ] || usage
 cmd="$1"; config="$(realpath "$2")"
-case "$cmd" in fetch|annotate|serve|export) ;; *) usage ;; esac
 [ -f "$config" ] || die "no config at $2"
 command -v docker >/dev/null || die "Docker is needed"
 docker info >/dev/null 2>&1 || die "Docker is not reachable: is your user in the docker group? (sudo usermod -aG docker \$USER, then log in again)"
