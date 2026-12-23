@@ -1,19 +1,21 @@
-"""Meta: what an image is (fruit, country, farm, date, ...). Export lays folders out by it; the GUI's collection menu
+"""Meta: what an image is (fruit, country, site, date, ...). Export lays folders out by it; the GUI's collection menu
 lists it under Data.
 
 Each image's meta is gathered from three settings of its source, later ones adding to earlier ones:
     meta        the same values for every image, e.g. {fruit: oranges, scene: day}
-    path_meta   values read from the levels of its source path, e.g. "{company}/{farm}/{field}/{date}"
+    path_meta   values read from the levels of its source path, e.g. "{company}/{site}/{field}/{date}"
     name_meta   values read from the parts of its source file name, e.g. "vid_*_{time}_*" for vid_261027_184323_C.avi
     lookups     values found from another field, e.g. {country: {from: company, values: {LDC: brazil}}}
 and the source itself (where the image came from) is kept under "source".
 Images from MinIO follow the company's flight folders, so for them the three default to the constants below.
 """
+import json
 import re
+from pathlib import Path
 
 # How the company stores flights on MinIO, e.g. LDC/Monte.Belo.Farm/Orange.Valencia.415/2026-10-27/mpu-602/r433/3/10/
 # vid_261027_184323_C.avi (checked on the gcs-downloaded bucket, 2026-12-10: LDC, Mesfruits, Rivoira).
-MINIO_PATH = "{company}/{farm}/{field}/{date}/{unit}/{drone}/{flight}/{segment}"
+MINIO_PATH = "{company}/{site}/{field}/{date}/{unit}/{drone}/{flight}/{segment}"
 MINIO_NAME = "vid_*_{time}_*"  # the video's start time, e.g. 184323
 COUNTRIES = {"LDC": "brazil", "Rivoira": "italy", "Mesfruits": "france"}  # company -> country (RND mixes countries)
 MINIO_LOOKUPS = {"country": {"from": "company", "values": COUNTRIES}}
@@ -66,3 +68,34 @@ def video_name(fields, stem):
     """A video frame's folder name in the share's layout, e.g. r433_3_10_vid_261027_184323."""
     name = stem.rsplit("_", 1)[0] if re.search(r"_[A-Z]+$", stem) else stem  # drop the channel, e.g. _C
     return "_".join([*(fields.get(k) or "X" for k in VIDEO_PARTS), name])
+
+
+def flight_folder(source):
+    """The flight's folder in the bucket a MinIO frame came from (its video is in one of the flight's segments)."""
+    return "/".join(source.get("path", "").split("/")[:len(MINIO_PATH.split("/")) - 1])
+
+
+def camera(cache, source):
+    """The camera that took a MinIO flight's frames, from the flight's systemConfig.json in the cache (fetch downloads
+    it): its type, resolution and frame rate; None when it is not there."""
+    path = Path(cache) / "minio" / source.get("bucket", "") / flight_folder(source) / "systemConfig.json"
+    if source.get("type") != "minio" or not path.is_file():
+        return None
+    cam = json.loads(path.read_text())["DEVICES"]["CAMERAS"]["FRONT_CAMERA"]  # the colour video (_C) is its
+    return {"type": cam["HEADER"]["TYPE"], "resolution": cam["INIT_VALUES"]["RESOLUTION"],
+            "fps": cam["INIT_VALUES"]["FPS"]}
+
+
+def tags(cache, source):
+    """The events tagged during a MinIO frame's segment (e.g. an emergency landing), from its TagDescription.txt in
+    the cache: each with its time, reason and description; [] when there are none."""
+    path = Path(cache) / "minio" / source.get("bucket", "") / Path(source.get("path", "")).parent / "TagDescription.txt"
+    if source.get("type") != "minio" or not path.is_file():
+        return []
+    found = []
+    for block in path.read_text().split("---"):
+        fields = dict(line.split(": ", 1) for line in block.strip().splitlines() if ": " in line)
+        tag = {"at": fields.get("tagged at"), "reason": fields.get("reason"), "description": fields.get("description")}
+        if fields and tag not in found:  # the drone may write the same tag more than once
+            found.append(tag)
+    return found

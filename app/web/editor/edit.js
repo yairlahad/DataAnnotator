@@ -1,6 +1,6 @@
 // Changing boxes: draw, move, resize, approve, remove, restore, undo / redo. Every change is saved at once.
-import { $, S, editable } from "./state.js";
-import { save } from "./api.js";
+import { $, S, editable } from "../lib/state.js";
+import { save } from "../api/collection.js";
 import { boxAt, byScore, canvas, cursorFor, edgesAt, norm, render, toImg, zoomTo } from "./canvas.js";
 
 const MIN_DRAG = 4;  // a shorter drag is a click, screen pixels

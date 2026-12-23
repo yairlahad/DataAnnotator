@@ -1,4 +1,5 @@
-"""A MinIO folder given by its console link, downloaded once into <cache>/minio/<bucket>/<folder>.
+"""A MinIO folder given by its console link, downloaded once into <cache>/minio/<bucket>/<folder>, with its flight's
+side files that describe the images (which camera took them, what happened during each segment).
 
 Credentials come only from the environment, never from code or config (as algo-investigation-tools flight_setup.py):
     MINIO_HANGAR_USER, MINIO_HANGAR_PASSWORD, MINIO_HANGAR_PORT (optional)   for the hangar server
@@ -12,6 +13,10 @@ from urllib.parse import unquote, urlparse
 HOST_ALIASES = {"hangar.local": "10.10.20.240"}  # console names that do not resolve on every machine
 HANGAR_HOSTS = {"10.10.20.240", "10.10.20.200"}
 DEFAULT_PORT = "61101"  # the S3 API port; the link's own port is the web console's
+# The company's flight folders: <company>/<site>/<field>/<date>/<unit>/<drone>/<flight>/<segment>/ (core/meta.py).
+FLIGHT_LEVELS = 7
+FLIGHT_FILES = ("systemConfig.json",)  # in the flight's folder: its devices, cameras included
+SEGMENT_FILES = ("TagDescription.txt",)  # in a segment's folder: events tagged during it (e.g. an emergency landing)
 
 
 class MinioSource:
@@ -22,6 +27,7 @@ class MinioSource:
         self.root = Path(cache) / "minio" / self.bucket / self.folder
         if not download(s3, self.bucket, self.folder, self.root, wanted):
             raise FileNotFoundError(f"no wanted files (check media / include) in {self.bucket}/{self.folder}")
+        download_side_files(s3, self.bucket, self.folder, Path(cache) / "minio" / self.bucket)
 
     def describe(self, file):
         """Where a file came from: bucket and its path in the bucket."""
@@ -90,6 +96,24 @@ def download(s3, bucket, folder, root, wanted):
             target.parent.mkdir(parents=True, exist_ok=True)
             s3.download_file(bucket, key, str(target))
     return count
+
+
+def download_side_files(s3, bucket, folder, root):
+    """The flight's side files of a folder in it (the flight or one of its segments) under root, as in the bucket;
+    nothing for a folder outside the company's flight folders."""
+    parts = folder.strip("/").split("/")
+    if len(parts) < FLIGHT_LEVELS:
+        return
+    flight = "/".join(parts[:FLIGHT_LEVELS]) + "/"
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=flight):
+        for obj in page.get("Contents", []):
+            key = obj["Key"]
+            name, parent = Path(key).name, key.rpartition("/")[0] + "/"
+            if (name in FLIGHT_FILES and parent == flight) or (name in SEGMENT_FILES and key.startswith(folder)):
+                target = root / key
+                if not (target.exists() and target.stat().st_size == obj["Size"]):
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    s3.download_file(bucket, key, str(target))
 
 
 def create(path, cache, wanted):

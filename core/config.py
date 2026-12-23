@@ -18,6 +18,7 @@ FLIGHT_VIDEO = {"include": "*_C.avi"}  # company flights: only the colour video 
 TASKS = {"OD": True, "Segmentation": False}  # the share's task folders New collection offers -> can be picked yet
 # (Segmentation waits for a mask annotator)
 PER_SECOND = (3, 1, 0.5)  # the frame rates New collection offers, frames kept per second of video
+DEFAULT_PER_SECOND = 0.5  # the one chosen unless the person picks another
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")  # a collection name that is safe as a file name
 
 
@@ -62,10 +63,10 @@ def new(folder, name, source, media, task, fruit, part, per_second=None, filters
     cfg["source"] = {"path": source, "media": media, "cache": cfg["source"].get("cache", "./cache"),
                      **(FLIGHT_VIDEO if media == "video" else {}), "meta": {"fruit": fruit}}
     if media == "video":
-        cfg["source"]["frames"] = {"per_second": float(per_second or PER_SECOND[0])}
+        cfg["source"]["frames"] = {"per_second": float(per_second or DEFAULT_PER_SECOND)}
     switch_filters(cfg, filters)
     cfg["annotator"]["prompts"] = {label: {"prompt": label, "threshold": threshold}}
-    # The data root's README: frame + YOLO .txt + video.json per video folder (core/meta.py names it)
+    # The fruit folder's README: frame + YOLO .txt + metadata.json per video folder (core/meta.py names it)
     cfg["export"].update(out=f"{share.DATA_ROOT}/{task}/{fruit}/{part}/{name}", part=part, formats=["yolo"],
                          layout="{video}")
     path.write_text(yaml.safe_dump(cfg, sort_keys=False))

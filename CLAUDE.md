@@ -1,21 +1,21 @@
 # CLAUDE.md
 
-Read README.md, `core/__init__.py`, `dataio/__init__.py` and `gui/README.md` first.
+Read README.md, `core/__init__.py`, `dataio/__init__.py` and `app/README.md` first.
 
 ## Purpose
 Label images fast: a model proposes boxes (masks later), a person reviews and fixes them in the GUI, and the
 result is exported in training formats into the company layout.
 The flow is `main.py`'s commands (fetch, filter, annotate, serve, export); the GUI runs them as jobs
-(`gui/jobs.py`) and has a collections page and a review page. What comes next is in FUTURE_IMPROVEMENTS.md.
+(`app/jobs.py`) and has a collections page and a review page. What comes next is in FUTURE_IMPROVEMENTS.md.
 
 ## Rules
 - `core/schema.py` is the one data model; every component speaks only its types.
 - Collections, annotators and exporters are swappable: one file each, picked by `name` in the config
   (`core/plugins.py`), with a `create(**settings)`.
 - `dataio/` (getting images from a source in a format) imports nothing from `core/`: it may become its own repo.
-- What an image is (farm, country, date ...) is decided only in `core/meta.py`.
+- What an image is (site, country, date ...) is decided only in `core/meta.py`.
 - The collection is the only source of truth; exports are derived and never edited.
-- The GUI reaches the collection only through `gui/server.py`'s API, which only routes to `core/backend.py`;
+- The GUI reaches the collection only through `app/server.py`'s API, which only routes to `core/backend.py`;
   another GUI can replace it.
 - Format (exporter) and layout (path template in config) stay independent.
 - Settings go in `configs/<collection>.yaml`; facts the code relies on stay as constants next to that code.

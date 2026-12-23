@@ -9,12 +9,12 @@ One file per command, each with its function that takes a collection's config (m
 review.py: for the GUI, which images need a person first, and who changed what.
 backend.py: everything a GUI asks of the collections, as plain dicts; the GUI's server only routes to it.
 config.py: reads collection configs, and writes them for the GUI (a new collection, a new frame rate).
-share.py: the company's training data share (DATA_ROOT): reachable or not, how places on it are named, its index.
+share.py: the company's training data share (DATA_ROOT): reachable or not, how places on it are named.
 
 Swappable parts, each picked by name in the config (plugins.py):
     collections/   where the collection's work is kept (the one source of truth)
     annotators/   models that propose boxes
     exporters/    label formats written on export
 
-schema.py is the one data model they all share; meta.py says what each image is (farm, country, date ...).
+schema.py is the one data model they all share; meta.py says what each image is (site, country, date ...).
 """

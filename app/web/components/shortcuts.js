@@ -1,6 +1,7 @@
 // Keyboard shortcuts: which key runs which action. Changed in the Shortcuts panel, kept in this browser.
 import { closeModal, isOpen as modalOpen, openModal } from "./modal.js";
-import { $ } from "./state.js";
+import { $ } from "../lib/state.js";
+import { actions, table } from "../lib/ui.js";
 
 const STORE = "dataannotator.keys";
 const FIXED = [  // shown in the panel, not changeable
@@ -10,7 +11,7 @@ const FIXED = [  // shown in the panel, not changeable
   ["Boxes", "Zoom to a box", "double-click"],
   ["View", "Zoom / pan", "wheel / drag empty space"],
 ];
-let actions = {}, keys = {}, capturing = null;
+let bound = {}, keys = {}, capturing = null;  // the actions keys run, their keys, the action whose key is being changed
 
 export function keyName(e) {
   // The key of an event as stored, e.g. "a", "ctrl+z", "shift+arrowleft"; null for a lone modifier.
@@ -22,7 +23,7 @@ export function keyName(e) {
 
 export function useActions(list) {
   // The actions keys can run ({id: {group, label, key, run}}), with the keys saved in this browser over their defaults.
-  actions = list;
+  bound = list;
   const saved = JSON.parse(localStorage.getItem(STORE) || "{}");
   keys = Object.fromEntries(Object.entries(list).map(([id, a]) => [id, saved[id] || a.key]));
 }
@@ -65,22 +66,20 @@ const kbd = k => k.split("+").map(p => `<kbd>${shown(p)}</kbd>`).join(" ");
 
 function renderPanel() {
   // The panel: every action with its key (click to change), the fixed ones, and a reset.
-  const rows = Object.entries(actions).map(([id, a]) => [a.group, a.label,
-    `<button class="key ${capturing === id ? "wait" : ""}" data-id="${id}">${capturing === id ? "press a key…" : kbd(keys[id])}</button>`]);
+  const rows = Object.entries(bound).map(([id, a]) => [a.group, a.label,
+    `<button class="key ${capturing === id ? "wait" : ""}" data-action="key" data-id="${id}">${capturing === id ? "press a key…" : kbd(keys[id])}</button>`]);
   const fixed = FIXED.map(([g, label, k]) => [g, label, `<span class="muted">${k}</span>`]);
   const groups = [...new Set(rows.map(r => r[0]))];
   $("shortcutsCard").innerHTML = `<h2>Shortcuts</h2>` +
-    groups.map(g => `<h4>${g}</h4><table>${[...rows, ...fixed].filter(r => r[0] === g)
-      .map(([, label, key]) => `<tr><td>${label}</td><td>${key}</td></tr>`).join("")}</table>`).join("") +
+    groups.map(g => `<h4>${g}</h4>${table(null, [...rows, ...fixed].filter(r => r[0] === g).map(([, label, key]) => [label, key]))}`).join("") +
     `<div class="foot"><span class="muted">Click a key, then press the new one. Esc cancels.</span>
-       <button class="secondary" id="resetKeys">Reset to defaults</button></div>`;
+       <button class="secondary" data-action="reset">Reset to defaults</button></div>`;
 }
 
 export function bindPanel() {
   // Clicks in the panel: pick a key to change, or reset (closing is the dialog's own, see modal.js).
-  $("shortcuts").addEventListener("click", e => {
-    const key = e.target.closest(".key");
-    if (e.target.id === "resetKeys") { localStorage.removeItem(STORE); useActions(actions); renderPanel(); }
-    else if (key) { capturing = key.dataset.id; renderPanel(); }
+  actions($("shortcuts"), {
+    reset: () => { localStorage.removeItem(STORE); useActions(bound); renderPanel(); },
+    key: el => { capturing = el.dataset.id; renderPanel(); },
   });
 }

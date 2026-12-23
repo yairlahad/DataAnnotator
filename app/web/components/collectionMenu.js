@@ -1,22 +1,26 @@
 // A collection's menu: what it holds (images, formats, sizes, where its images and work are, its videos) and every
 // meta field. The review page opens it from the collection's name, the collections page from its source.
-import { $, exportLines, newest, request } from "./state.js";
-import { openModal } from "./modal.js";
+import { $, S, exportLines } from "../lib/state.js";
+import { newest, request } from "../api/client.js";
+import { closeModal, isOpen, openModal } from "./modal.js";
+import { actions, esc, shortPath, table } from "../lib/ui.js";
 
 const SOURCE_TAGS = { minio: "MinIO", local: "Local" };  // source type -> its tag
+const DATA_FIRST = ["fruit", "scene", "country"];  // the most telling meta fields, listed first under Data
 
 function collectionCard(a, back) {
   // The menu's content from what the server says about a collection (its /about); back: a link to the list.
   const join = xs => xs.join(", ");
   const length = a.seconds >= 120 ? `${(a.seconds / 60).toFixed(1)} min` : `${Math.round(a.seconds)} s`;
   const hhmm = t => /^\d{4,6}$/.test(t) ? `${t.slice(0, 2)}:${t.slice(2, 4)}` : t;
+  const { video = [], ...meta } = a.data;  // a video's name goes up with the videos, not under Data
   const rows = [
     ["Images", `${a.images} (${a.done} done${a.deleted ? `, ${a.deleted} deleted` : ""})`],
     ["Formats", join(a.formats)],
     ["Resolutions", join(a.sizes)],
     ["Source", a.folders.map(f => `<span class="tag">${SOURCE_TAGS[f.type] || f.type || "?"}</span>` +
        (/^https?:/.test(a.source) ? linkTo(a.source, f.folder) : pathToggle(f.folder))).join("<br>") || a.source],
-    ...(a.media === "video" ? [["Duration", length], ["Frame picking", `fixed rate, ${join(a.per_second)} per second`]] : []),
+    ...(a.media === "video" ? [["Videos", video.map(esc).join("<br>")], ["Duration", length], ["Frame picking", `fixed rate, ${join(a.per_second)} per second`]] : []),
     ...(Object.keys(a.dropped).length ? [["Filtered out", `${Object.entries(a.dropped).map(([why, n]) => `${n} ${why}`).join(", ")} (under Deleted)`]] : []),
     ["Images read from", a.images_in.map(f => pathToggle(f.folder) +
        (f.share ? ` <b class="changedNote">on ${f.share}: needs the VPN</b>` : "")).join("<br>")],
@@ -26,11 +30,11 @@ function collectionCard(a, back) {
     ["Edited by", join(a.editors) || "nobody yet"],
   ];
   const segments = a.segments.map(s => `${s.segment !== "" ? `${s.segment}` : "video"}${s.time ? ` starts ${hhmm(s.time)}` : ""}`);
-  const data = Object.entries(a.data).map(([k, vs]) => [k[0].toUpperCase() + k.slice(1), join(vs)]);
-  if (segments.length) data.push(["Segments", segments.join("<br>")]);
-  const table = rs => `<table>${rs.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}</table>`;
-  return `${back ? `<a class="link back" href="/">&#8592; All collections</a>` : ""}<h2>${a.name}</h2>${table(rows)}` +
-    (data.length ? `<h4>Data</h4>${table(data)}` : "");
+  const rank = k => DATA_FIRST.includes(k) ? DATA_FIRST.indexOf(k) : DATA_FIRST.length;
+  const data = Object.entries(meta).sort(([a], [b]) => rank(a) - rank(b)).map(([k, vs]) => [esc(k[0].toUpperCase() + k.slice(1)), esc(join(vs))]);
+  if (segments.length) data.push(["Segments", segments.map(esc).join("<br>")]);
+  return `${back ? `<a class="link back" href="/">&#8592; All collections</a>` : ""}<h2>${esc(a.name)}</h2>${table(null, rows)}` +
+    (data.length ? `<h4>Data</h4>${table(null, data)}` : "");
 }
 
 export async function openCollectionMenu(name, back = false) {
@@ -43,22 +47,30 @@ export async function openCollectionMenu(name, back = false) {
 
 export function bindPaths(menu) {
   // A click on a shortened path in the menu shows it whole, again shortens it.
-  menu.addEventListener("click", e => {
-    const path = e.target.closest("span.path");
-    if (!path) return;
-    const open = path.classList.toggle("open");
-    path.textContent = open ? path.dataset.full : path.dataset.short;
-  });
+  actions(menu, { path: el => { el.textContent = el.classList.toggle("open") ? el.dataset.full : el.dataset.short; } });
 }
 
 function linkTo(url, folder) {
   // A web source (e.g. a MinIO console link): its folder's last two levels, opening the link in a new tab.
-  const parts = folder.split("/"), short = parts.length > 2 ? "…/" + parts.slice(-2).join("/") : folder;
-  return `<a class="path" href="${url}" target="_blank" title="${url}">${short}</a>`;
+  return `<a class="path" href="${esc(url)}" target="_blank" title="${esc(url)}">${esc(shortPath(folder))}</a>`;
 }
 
 function pathToggle(path) {
   // A long path shown by its last two folders; a click opens it in full to the right (scroll sideways), again closes it.
-  const parts = path.split("/"), short = parts.length > 2 ? "…/" + parts.slice(-2).join("/") : path;
-  return `<span class="path" data-short="${short}" data-full="${path}" title="${path}">${short}</span>`;
+  const short = esc(shortPath(path)), full = esc(path);
+  return `<span class="path" data-action="path" data-short="${short}" data-full="${full}" title="${full}">${short}</span>`;
+}
+
+export function renderCollection() {
+  // The review page's collection name in the top bar.
+  $("collectionName").textContent = S.cfg.collection.name;
+}
+
+export const collectionOpen = () => isOpen("collectionMenu");
+export const closeCollection = () => closeModal("collectionMenu");
+
+export function bindCollectionName() {
+  // The review page's collection name opens its menu, with a way back to the list.
+  $("collectionName").addEventListener("click", () => openCollectionMenu(S.collection, true));
+  bindPaths($("collectionMenu"));
 }

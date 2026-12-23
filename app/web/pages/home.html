@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>DataAnnotator - collections</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="/style.css">
 </head>
 <body class="home">
 <div id="top">
@@ -17,7 +17,7 @@
   <div id="collectionList"></div>
 </main>
 
-<div id="newModal" class="modal"><form class="card" id="newForm" autocomplete="off">
+<div id="newModal" class="modal"><form class="card form" id="newForm" autocomplete="off">
   <h2>New collection</h2>
   <label>Images or video
     <div class="row"><input name="source" placeholder="MinIO link, or a folder on this computer" required>
@@ -31,11 +31,7 @@
     <button class="primary">Create</button></div>
 </form></div>
 <div id="collectionMenu" class="modal"><div class="card"><div id="collectionCard"></div></div></div>
-<div id="errorModal" class="modal"><div class="card">
-  <h2 id="errorTitle"></h2>
-  <pre id="errorText"></pre>
-</div></div>
-<div id="framesModal" class="modal"><form class="card" id="framesForm">
+<div id="framesModal" class="modal"><form class="card form" id="framesForm">
   <h2>Frames</h2>
   <div class="row picking video"></div>
   <div class="row filters"></div>
@@ -44,6 +40,6 @@
   <div class="row end"><button type="button" class="secondary" id="cancelFrames">Cancel</button>
     <button class="primary">Apply</button></div>
 </form></div>
-<script type="module" src="home.js"></script>
+<script type="module" src="/pages/home.js"></script>
 </body>
 </html>

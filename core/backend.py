@@ -117,9 +117,9 @@ class Backend:
         return [self.overview(name) for name in config.names(self.configs)]
 
     def choices(self):
-        """What a new collection may be: tasks (name, label, disabled), fruits, frame rates, frame filters (key, label)."""
+        """What a new collection may be: tasks (name, label, disabled), fruits, frame rates and the default one, image filters (key, label)."""
         return {"tasks": [[t, t, not ok] for t, ok in config.TASKS.items()], "fruits": list(config.FRUITS),
-                "per_second": list(config.PER_SECOND), "filters": list(FILTERS.items())}
+                "per_second": list(config.PER_SECOND), "default_per_second": config.DEFAULT_PER_SECOND, "filters": list(FILTERS.items())}
 
     def overview(self, name):
         """One collection's line in the collections list, with its export state."""

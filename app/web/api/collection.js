@@ -1,7 +1,9 @@
 // Talking to the server: load the image list and an image, save the open image.
-import { $, S, editable, newest, request } from "./state.js";
-import { fit, render } from "./canvas.js";
-import { renderCurrent, renderImages } from "./panels.js";
+import { $, S, editable } from "../lib/state.js";
+import { newest, request } from "./client.js";
+import { fit, render } from "../editor/canvas.js";
+import { renderCurrent } from "../components/current.js";
+import { renderImages } from "../components/imageTable.js";
 
 export const api = (path, opts) => request(`/collections/${S.collection}` + path, opts);  // the open collection's part of the API
 

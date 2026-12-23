@@ -1,9 +1,9 @@
 // The header's Export and Complete all buttons. Export is offered only once every image is done or deleted, and
 // only once; Complete all finishes every image still in review in one go (a shortcut, maybe removed later).
-import { $, S, exportLines, lock } from "./state.js";
-import { api, loadQueue, open } from "./api.js";
-import { closeModal, openModal } from "./modal.js";
+import { $, S, exportLines, lock } from "../lib/state.js";
+import { api, loadQueue, open } from "../api/collection.js";
 import { dialog } from "./dialog.js";
+import { failed } from "../lib/ui.js";
 
 const POLL_MS = 2000;  // how often a running export is checked
 const finished = q => q.status === "done" || q.status === "deleted";
@@ -28,27 +28,28 @@ async function follow() {
   S.cfg = await api("/config");
   refreshExport();
   if (S.cfg.job && S.cfg.job.running) return setTimeout(follow, POLL_MS);
-  if (S.cfg.job && S.cfg.job.error) dialog({ title: "Export failed", text: S.cfg.job.error.replace(/^\w+ stopped: /m, ""), cancel: null });
+  if (S.cfg.job && S.cfg.job.error) dialog({ title: "Export failed", detail: S.cfg.job.error.replace(/^\w+ stopped: /m, ""), cancel: null });
   else if (S.cfg.exported) dialog({ title: "Exported", text: `To ${S.cfg.export_to}`, cancel: null });
 }
 
 async function run(again) {
   // Start the export (again: "new" or "replace" for an exported collection), then follow it.
-  closeModal("reexportModal");
   try {
     await api("/export", { method: "POST", json: again ? { again } : {} });
     S.cfg.job = { step: "export", running: true, line: "" };
     refreshExport();
     setTimeout(follow, 300);
-  } catch (err) { dialog({ title: "Could not export", text: err.message, cancel: null }); }
+  } catch (err) { failed("Could not export", err); }
 }
 
 async function startExport() {
   // First export after a confirm; an exported collection asks how to export it again.
   if (S.cfg.exported) {
-    $("reexportOld").textContent = S.cfg.export_to;
-    $("reexportHistory").innerHTML = exportLines(S.cfg.exports).map(l => `<div>${l}</div>`).join("");
-    return openModal("reexportModal");
+    const again = await dialog({ title: "Export again", text: [`Already exported to ${S.cfg.export_to}`, ...exportLines(S.cfg.exports)].join("\n"),
+      choices: [{ value: "replace", label: "Replace it", note: "Update the same folder with only what changed.", primary: true },
+                { value: "new", label: "Export as a new folder", note: "Keeps the old one, so the images are there twice." }] });
+    if (again) run(again);
+    return;
   }
   const n = S.queue.filter(q => q.status === "done").length;
   if (!await dialog({ title: `Export ${n.toLocaleString()} images?`, text: `With their boxes, to ${S.cfg.export_to}. You can export again later.`, ok: "Export" })) return;
@@ -63,15 +64,13 @@ async function completeAll() {
     await api("/complete-all", { method: "POST" });
     await loadQueue();
     if (S.rec) open(S.rec.id);
-  } catch (err) { dialog({ title: "Could not complete", text: err.message, cancel: null }); }
+  } catch (err) { failed("Could not complete", err); }
 }
 
 export function bindExport() {
   // Wire the buttons and pick up an export already running (e.g. after a reload).
   $("export").onclick = startExport;
   $("completeAll").onclick = completeAll;
-  $("reexportReplace").onclick = () => run("replace");
-  $("reexportNew").onclick = () => run("new");
   refreshExport();
   if (S.cfg.job && S.cfg.job.running) setTimeout(follow, POLL_MS);
 }

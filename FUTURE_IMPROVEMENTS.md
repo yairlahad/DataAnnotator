@@ -74,4 +74,4 @@ Today export writes straight to the share, so it needs the VPN. Split when offli
 - Several links in one collection (e.g. a few flights): `source.path` as a list that fetch reads in turn, and a way
   to add links in New collection. Meta and export already work per image.
 - GUI: an Update button in a collection's menu (fetch new images, annotate them); meta fields in New collection for a
-  local folder (company, farm, date).
+  local folder (company, site, date).

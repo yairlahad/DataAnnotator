@@ -1,6 +1,6 @@
 // The image and its boxes on the canvas: zoom and pan, drawing, and what is under the mouse.
-import { $, S, STATUS } from "./state.js";
-import { renderPlayer } from "./panels.js";
+import { $, S, STATUS } from "../lib/state.js";
+import { renderPlayer } from "../components/player.js";
 
 export const canvas = $("view");
 const ctx = canvas.getContext("2d");

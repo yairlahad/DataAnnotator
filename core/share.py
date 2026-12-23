@@ -1,9 +1,7 @@
 """The company's training data share: where it is (DATA_ROOT), whether it can be reached, how a person names a place
-on it, and its index, rebuilt after an export."""
+on it."""
 import os
 import re
-import subprocess
-import sys
 from pathlib import Path
 
 # The company's training data root (layout in its README.md). It differs per computer and may move to another
@@ -55,16 +53,3 @@ def unreachable(out):
     fruit = Path(out).parents[1]
     return "" if exists(fruit, "dir") else f"The export location has no folder {fruit.relative_to(DATA_ROOT)} for this task and fruit."
 
-
-def refresh_index(out):
-    """Rebuild the index of the data root's fruit folder the export went into (<fruit>/<part>/<collection>), as its
-    README asks after adding videos; nothing where there is no make_index.py."""
-    fruit = Path(out).parents[1]
-    if (fruit / "make_index.py").is_file():
-        print(f"updating the index of {fruit.name} (reads every label there; a few minutes on a network share)", flush=True)
-        done = subprocess.run([sys.executable, "make_index.py"], cwd=fruit, capture_output=True, text=True)
-        if done.returncode:
-            why = (done.stderr or done.stdout).strip().splitlines()[-1:] or ["no message"]
-            raise ValueError(f"the export is written, but rebuilding the index of {fruit.name} failed ({why[0]}). "
-                             "Export again (Replace) later to rebuild it.")
-        print(done.stdout.strip(), flush=True)

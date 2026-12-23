@@ -14,8 +14,7 @@ from core.annotate import annotate
 from core.export import AGAIN, export
 from core.fetch import fetch
 from core.filter import filter_images
-from gui.server import PORT, serve
-
+from app.server import PORT, serve
 
 def prepare(cfg):
     """Fetch, filter, then annotate: what a new collection runs before it can be reviewed."""

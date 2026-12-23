@@ -1,40 +1,12 @@
-// What keys and buttons do: the actions, and the buttons of the top bar, tool bar and image panel.
-import { dialog } from "./dialog.js";
-import { $, S, editable, keepPrefs } from "./state.js";
-import { api, loadQueue, open, restoreImage, save } from "./api.js";
+// What keys and tool bar buttons do: the actions the keys run (changeable in the Shortcuts panel).
+import { $, S, keepPrefs } from "../lib/state.js";
+import { save } from "../api/collection.js";
 import { fit, render } from "./canvas.js";
 import { complete, nudge, redo, selectNext, setLabel, setStatus, setTool, undo } from "./edit.js";
-import { actionFor, bindPanel, isOpen, openPanel, panelKey, useActions } from "./shortcuts.js";
-import { closeCollection, collectionOpen, shownImages } from "./panels.js";
-
-function neighbour(delta) {
-  // Id of the next / previous image in the image table, or undefined at its ends.
-  const rows = [...document.querySelectorAll("#images .img")].map(r => r.dataset.id);
-  return rows[rows.indexOf(S.rec.id) + delta];
-}
-
-function step(delta) {
-  // Open the next / previous image.
-  const id = neighbour(delta);
-  if (id) open(id);
-}
-
-function goto(n) {
-  // Image number n of the table as filtered, 1-based.
-  const shown = shownImages(), q = shown[Math.min(Math.max(n, 1), shown.length) - 1];
-  if (q) open(q.id);
-}
-
-async function deleteImage() {
-  // Take the open image out of review and export after asking, then open its neighbour in the table.
-  if (S.rec.status === "deleted" || !editable()) return;
-  const name = S.rec.path.split("/").pop();
-  if (!await dialog({ title: `Delete ${name}?`, text: "It leaves review and export. The Deleted tab lists it, to restore it.", ok: "Delete", danger: true })) return;
-  const next = neighbour(1) || neighbour(-1);
-  await api(`/images/${S.rec.id}`, { method: "DELETE" });
-  await loadQueue();
-  if (next) open(next);
-}
+import { actionFor, bindPanel, isOpen, openPanel, panelKey, useActions } from "../components/shortcuts.js";
+import { closeCollection, collectionOpen } from "../components/collectionMenu.js";
+import { step } from "../components/player.js";
+import { deleteImage } from "../components/current.js";
 
 const unlessDeleted = fn => () => { if (S.rec.status !== "deleted") fn(); };  // no completing a deleted image
 
@@ -92,7 +64,7 @@ function onKey(e) {
 }
 
 export function bindControls() {
-  // Keys and buttons; a clicked button drops focus so Enter / Space go to the shortcuts, not to it.
+  // Keys and tool bar buttons; a clicked button drops focus so Enter / Space go to the shortcuts, not to it.
   useActions(ACTIONS);
   bindPanel();
   window.addEventListener("keydown", onKey);
@@ -103,16 +75,5 @@ export function bindControls() {
   $("scores").onclick = ACTIONS.scores.run;
   $("undo").onclick = undo;
   $("redo").onclick = redo;
-  $("current").addEventListener("click", e => {
-    if (e.target.id === "deleteImage") deleteImage();
-    else if (e.target.id === "complete") ACTIONS.complete.run();
-    else if (e.target.id === "restoreImage") restoreImage(S.rec.id);
-  });
   $("help").onclick = openPanel;
-  $("prev").onclick = () => step(-1);
-  $("next").onclick = () => step(1);
-  $("first").onclick = () => goto(1);
-  $("last").onclick = () => goto(shownImages().length);
-  $("slider").oninput = e => goto(+e.target.value);
-  $("frame").onchange = e => goto(+e.target.value);
 }

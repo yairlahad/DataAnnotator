@@ -18,10 +18,11 @@ from fastapi.responses import FileResponse
 
 from core import config
 from core.backend import Backend, NotFound
-from gui.jobs import Jobs
+from app.jobs import Jobs
 
 HERE = Path(__file__).parent
-PAGE_FILES = {".html", ".js", ".css"}  # what the page may load from this folder
+WEB = HERE / "web"  # what the browser loads: pages/, components/, editor/, api/, lib/, style.css
+PAGE_FILES = {".html", ".js", ".css"}  # what the page may load from it
 NO_CACHE = {"Cache-Control": "no-cache"}  # the browser re-checks the page files, so a reload always gets the latest
 NEW_STEPS = ["prepare"]  # what a new collection runs before it can be reviewed: fetch, filter, annotate (main.py)
 CONFIGS_ENV = "DATAANNOTATOR_CONFIGS"  # tells the reloading server where the configs are
@@ -65,15 +66,7 @@ def create_app(configs, user):
     @app.get("/")
     def page(collection: str = ""):
         """The review page of a collection, else the collections page."""
-        return FileResponse(HERE / ("index.html" if collection else "home.html"), headers=NO_CACHE)
-
-    @app.get("/{name}")
-    def page_file(name: str):
-        """One of the page's own files (scripts, styles)."""
-        path = HERE / name
-        if path.suffix not in PAGE_FILES or not path.is_file():
-            raise HTTPException(404, name)
-        return FileResponse(path, headers=NO_CACHE)
+        return FileResponse(WEB / "pages" / ("review.html" if collection else "home.html"), headers=NO_CACHE)
 
     @app.get("/api/collections")
     def collections():
@@ -193,6 +186,14 @@ def create_app(configs, user):
             backend.restore_image(name, image_id)
         return {"restored": image_id}
 
+    @app.get("/{name:path}")
+    def page_file(name: str):
+        """One of the page's own files (scripts, styles), only from inside the web folder; last, so the API comes first."""
+        path = (WEB / name).resolve()
+        if path.suffix not in PAGE_FILES or not path.is_file() or not path.is_relative_to(WEB.resolve()):
+            raise HTTPException(404, name)
+        return FileResponse(path, headers=NO_CACHE)
+
     return app
 
 
@@ -207,5 +208,5 @@ def serve(cfg=None, port=PORT):
     import uvicorn
     print(f"open http://localhost:{port}/" + (f"?collection={cfg['name']}" if cfg else ""), flush=True)
     root = HERE.parent
-    uvicorn.run("gui.server:app_from_env", factory=True, host="127.0.0.1", port=port, reload=True, app_dir=str(root),
-                reload_dirs=[str(root / d) for d in ("core", "dataio", "gui")], reload_includes=["*.py"])
+    uvicorn.run("app.server:app_from_env", factory=True, host="127.0.0.1", port=port, reload=True, app_dir=str(root),
+                reload_dirs=[str(root / d) for d in ("core", "dataio", "app")], reload_includes=["*.py"])
