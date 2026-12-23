@@ -13,8 +13,8 @@ review it.
 - **New collection**: a MinIO link or a folder on this computer (Browse opens the folder dialog), a name, media,
   task (OD; Segmentation later), fruit, Pool or Test, and for a video how many frames per second to keep. Its images are brought in and the model draws boxes;
   the line shows how far it is, and it opens when ready. Closing the page does not stop it.
-- **Frames** (video, on hover): change the frames kept per second. New frames are added and annotated; frames no
-  longer picked are removed, with any work done on them.
+- **Frames** (on hover): for a video, change the frames kept per second (new frames are added and
+  annotated; frames no longer picked are removed, with any work done on them) and turn the image filters on or off.
 - **Delete** (on hover): the collection's config and review work go; the images on disk stay.
 - **Exported**: shown after its progress once exported; hover it for who exported it, when, and how.
 
@@ -60,9 +60,9 @@ This page talks to the collection only through a small web API (`server.py`), so
 by using the same calls:
 
     GET    /api/collections               every collection with its progress, the fruits and frame rates offered
-    POST   /api/collections               make one: {"source", "name", "media", "fruit", "part", "per_second"}
+    POST   /api/collections               make one: {"source", "name", "media", "fruit", "part", "per_second", "filters"}
     DELETE /api/collections/<name>        delete it (its images stay)
-    POST   /api/collections/<name>/frames re-pick its frames: {"per_second": 1}
+    POST   /api/collections/<name>/prepare  its frame rate and filters: {"per_second": 1, "filters": {"blur": false}}
     GET    /api/folders?path=<folder>     the folders in it, to pick a source
 
     Under /api/collections/<name>:

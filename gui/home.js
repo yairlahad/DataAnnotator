@@ -1,6 +1,7 @@
 // Collections page: every collection with its progress, open one, or make a new one (its images are then fetched and
 // annotated in the background, and it opens for review when that is done).
 import { bindModals, closeModal, closeOpen, openModal } from "./modal.js";
+import { dialog } from "./dialog.js";
 import { bindPaths, openCollectionMenu } from "./menu.js";
 import { $, exportLines, newest, radios, request as call } from "./state.js";
 let polling = null, rates = [], FILTERS = [];  // the list's refresh timer; the frame rates and filters (key, label) offered
@@ -59,15 +60,16 @@ async function load() {
     $("kinds").innerHTML = radios("Media", "media", ["video", "images"], "video") +
       radios("Task", "task", tasks, tasks[0][0]) + radios("Fruit", "fruit", fruits, fruits[0]) +
       radios("Used for", "part", Object.entries(USED_FOR), "pool");
-    $("videoOnly").innerHTML = `<fieldset><legend>Frames</legend><div class="row">${picking(rates[0]) + filters()}</div></fieldset>`;
+    $("videoOnly").innerHTML = `<fieldset><legend>Frames</legend><div class="row">${picking(rates[0])}</div></fieldset>`;
+    $("newFilters").innerHTML = filters();
   }
   $("collectionList").innerHTML = collections.length ? `<table><thead><tr><th>Name</th><th>Source</th><th>Media</th>
       <th>Used for</th><th>Progress</th><th></th></tr></thead><tbody>${collections.map(p => `
       <tr class="${locked(p) ? "running" : "open"}" data-name="${p.name}" ${locked(p) ? `title="Being prepared; opens when ready"` : ""}>
         <td>${p.name}</td><td class="src" data-name="${p.name}">${shortSource(p.source)}</td><td>${p.media}</td><td>${USED_FOR[p.part] || p.part}</td>
         <td>${progress(p)}</td>
-        <td class="actions">${p.job && p.job.running ? "" : (p.media === "video"
-            ? `<button class="frames" data-name="${p.name}" data-rate="${p.per_second[0]}" title="How frames are picked from its videos">Frames</button>` : "") +
+        <td class="actions">${p.job && p.job.running ? "" :
+            `<button class="frames" data-name="${p.name}" title="How its images are picked and filtered">Frames</button>` +
           `<button class="drop" data-name="${p.name}" title="Delete this collection">Delete</button>`}</td></tr>`).join("")}</tbody></table>`
     : `<p class="muted">No collections yet. Press New collection to start one.</p>`;
   clearTimeout(polling);
@@ -86,7 +88,7 @@ async function create(e) {
   // Send the form; on success close it and watch the new collection being prepared.
   e.preventDefault();
   const form = Object.fromEntries(new FormData($("newForm")));
-  form.frames = Object.fromEntries(FILTERS.filter(([k]) => !form[`frames.${k}`]).map(([k]) => [k, 0]));  // the ones off
+  form.filters = filtersOn($("newForm"));
   try {
     await call("/collections", { method: "POST", json: form });
     closeNew();
@@ -121,30 +123,39 @@ function picking(current) {
     radios("Frames per second of video", "per_second", rates, current);
 }
 
-function openFrames(name, current) {
-  // The Frames dialog of one collection: its current rate chosen, its filters as they are.
-  const row = shown.find(p => p.name === name) || {};
-  $("framesForm").dataset.name = name;
-  $("framesForm").querySelector(".picking").innerHTML = picking(current);
-  $("framesForm").querySelector(".filters").innerHTML = filters(row.filters);
+function openFrames(name) {
+  // The Frames dialog of one collection: a video's current rate chosen (not shown for images), its filters as they are.
+  const row = shown.find(p => p.name === name) || {}, video = row.media === "video", form = $("framesForm");
+  form.dataset.name = name;
+  form.querySelectorAll(".video").forEach(el => { el.style.display = ""; });
+  form.querySelector(".picking").innerHTML = picking(row.per_second[0] || rates[0]);
+  form.querySelector(".filters").innerHTML = filters(row.filters);
+  $("framesModal").style.cssText = "";
   openModal("framesModal");
+  if (video) return;
+  // Images: no frame rate, but the dialog's top stays where a video's centred one is.
+  const top = form.getBoundingClientRect().top;
+  form.querySelectorAll(".video").forEach(el => { el.style.display = "none"; });
+  form.querySelector(".picking").innerHTML = "";
+  Object.assign($("framesModal").style, { alignItems: "flex-start", paddingTop: `${top}px` });
 }
 
 async function applyFrames(e) {
-  // Re-pick the collection's frames at the chosen rate and filters; the list then shows it being prepared.
+  // Send the chosen rate (videos) and filters; the list then shows the collection being prepared, if anything changed.
   e.preventDefault();
-  const form = $("framesForm"), name = form.dataset.name, rate = +form.per_second.value;
+  const form = $("framesForm"), name = form.dataset.name, rate = form.per_second ? +form.per_second.value : undefined;
   try {
-    await call(`/collections/${encodeURIComponent(name)}/frames`, { method: "POST", json: { per_second: rate, filters: filtersOn(form) } });
-  } catch (err) { alert(err.message); }
+    await call(`/collections/${encodeURIComponent(name)}/prepare`, { method: "POST", json: { per_second: rate, filters: filtersOn(form) } });
+  } catch (err) { dialog({ title: "Could not apply", text: err.message, cancel: null }); }
   closeModal("framesModal");
   load();
 }
 
 async function dropCollection(name) {
   // Delete a collection after asking: its config and review work go; the images and frames on disk stay.
-  if (!confirm(`Delete the collection ${name}? Its boxes and review work are lost; the images on disk stay.`)) return;
-  try { await call(`/collections/${encodeURIComponent(name)}`, { method: "DELETE" }); } catch (err) { alert(err.message); }
+  if (!await dialog({ title: `Delete ${name}?`, text: "Its boxes and review work will be lost. The source images on disk will stay.", ok: "Delete", danger: true })) return;
+  try { await call(`/collections/${encodeURIComponent(name)}`, { method: "DELETE" }); }
+  catch (err) { dialog({ title: "Could not delete", text: err.message, cancel: null }); }
   load();
 }
 
@@ -159,7 +170,7 @@ bindPaths($("collectionMenu"));
 $("collectionList").onclick = e => {
   const drop = e.target.closest(".drop"), frames = e.target.closest(".frames");
   if (drop) { dropCollection(drop.dataset.name); return; }
-  if (frames) { openFrames(frames.dataset.name, +frames.dataset.rate); return; }
+  if (frames) { openFrames(frames.dataset.name); return; }
   const why = e.target.closest(".why");
   if (why) { showError(why.dataset.name); return; }
   const src = e.target.closest("td.src");

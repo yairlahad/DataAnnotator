@@ -129,6 +129,12 @@ canvas { display: block; width: 100%; height: 100%; }
 .modal.on { display: flex; }
 .card { position: relative; background: #fff; border-radius: 8px; padding: 20px 24px; width: 520px; box-shadow: 0 6px 24px #0003; }
 .card h2 { margin: 0 0 12px; font-size: 16px; }
+#dialogModal .card { width: 440px; }  /* the page's own message dialog (dialog.js) */
+#dialogModal .text { margin: 0 0 20px; color: #595959; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+#dialogModal .text:empty { display: none; }
+#dialogModal .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.primary.danger { background: #e5484d; }
+.primary.danger:hover { background: #ff7875; }
 .card h4 { margin: 14px 0 6px; font-size: 12px; color: #8c8c8c; text-transform: uppercase; letter-spacing: .5px; }
 .card table { width: 100%; border-collapse: collapse; }
 .card td { padding: 4px 0; border-bottom: 1px solid #f5f5f5; }
@@ -185,7 +191,7 @@ body.home #top { height: 48px; padding-right: var(--edge); }  /* no side panel h
 .small { font-size: 11px; }
 #collectionList tr.running { cursor: progress; }
 #collectionList td:last-child { text-align: right; width: 1%; white-space: nowrap; }
-.frames { height: 24px; padding: 0 8px; margin-right: 6px; font-size: 12px; border: 1px solid #91d5ff; border-radius: 4px;
+.frames { width: 60px; height: 24px; padding: 0; margin-right: 6px; font-size: 12px; border: 1px solid #91d5ff; border-radius: 4px;
           background: #fff; color: #1890ff; cursor: pointer; visibility: hidden; }
 tr:hover .frames { visibility: visible; }
 .frames:hover { background: #1890ff; color: #fff; }
@@ -197,7 +203,7 @@ tr:hover .frames { visibility: visible; }
 #framesForm fieldset { flex: 1; margin: 0; padding: 6px 10px 8px; border: 1px solid #f0f0f0; border-radius: 4px; }
 #framesForm legend { padding: 0 4px; color: #595959; font-size: 12px; }
 #framesForm label.radio { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; }
-.drop { height: 24px; padding: 0 8px; font-size: 12px; border: 1px solid #f1a7a9; border-radius: 4px; background: #fff;
+.drop { width: 60px; height: 24px; padding: 0; font-size: 12px; border: 1px solid #f1a7a9; border-radius: 4px; background: #fff;
         color: #d9363e; cursor: pointer; visibility: hidden; }
 tr:hover .drop { visibility: visible; }
 .drop:hover { background: #e5484d; border-color: #e5484d; color: #fff; }

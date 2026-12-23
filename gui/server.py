@@ -84,11 +84,11 @@ def create_app(configs, user):
 
     @app.post("/api/collections")
     def new_collection(body: dict):
-        """A new collection from the New collection form (name, source, media, task, fruit, part, per_second and frames filters off for a video); its
-        images are then fetched and annotated in the background."""
+        """A new collection from the New collection form (name, source, media, task, fruit, part, per_second for a
+        video, filters on or off); its images are then fetched, filtered and annotated in the background."""
         with answered():
             path = backend.create(body["name"].strip(), body["source"].strip(), body["media"], body["task"],
-                                  body["fruit"], body["part"], body.get("per_second"), body.get("frames"))
+                                  body["fruit"], body["part"], body.get("per_second"), body.get("filters"))
         jobs.start(path.stem, NEW_STEPS, path)
         return {"created": path.stem}
 
@@ -128,18 +128,17 @@ def create_app(configs, user):
         with answered():
             return {"completed": backend.complete_all(name)}
 
-    @app.post("/api/collections/{name}/frames")
-    def frame_rate(name: str, body: dict):
-        """Re-pick a video collection's frames at body's per_second, its frame filters on or off as body's filters
-        says: new frames are fetched and annotated, frames no longer picked are removed, filters run again; nothing
-        runs when the settings are as they were."""
+    @app.post("/api/collections/{name}/prepare")
+    def prepare_settings(name: str, body: dict):
+        """Change how the collection is prepared: a video's per_second (new frames are fetched, filtered and
+        annotated, frames no longer picked removed) and its filters on or off (only the filter runs again when only
+        they change); nothing runs when the settings are as they were."""
         writable(name)
         with answered():
-            path = backend.set_frames(name, body["per_second"], body.get("filters"))
-        if path is None:
-            return {"collection": name, "unchanged": True}
-        jobs.start(name, NEW_STEPS, path)
-        return {"collection": name, "per_second": body["per_second"]}
+            path, changed = backend.set_prepare(name, body.get("per_second"), body.get("filters"))
+        if changed:
+            jobs.start(name, NEW_STEPS if "rate" in changed else ["filter"], path)
+        return {"collection": name, "changed": changed}
 
     @app.get("/api/collections/{name}/images")
     def images(name: str):

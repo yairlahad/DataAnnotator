@@ -48,7 +48,7 @@ def overview(cfg, records, full=False):
     videos = {src(r)["path"]: src(r) for r in records if "fps" in src(r)}
     short = {**info(cfg), "part": cfg.get("export", {}).get("part", ""), **review.counts(records),
              "per_second": uniq(round(v["fps"] / v["frame_step"], 2) for v in videos.values()),
-             "filters": {k: (cfg["source"].get("frames") or {}).get(k) != 0 for k in FILTERS}}
+             "filters": {k: (cfg.get("filters") or {}).get(k) != 0 for k in FILTERS}}
     if not full:
         return short
     meta = lambda r: {k: v for k, v in r.meta.items() if k != "source"}
@@ -139,20 +139,20 @@ class Backend:
         return {**overview(cfg, store.records(), full=True), "path": cfg["collection"].get("path", ""),
                 **export_state(cfg, store)}
 
-    def create(self, name, source, media, task, fruit, part, per_second=None, frames=None):
+    def create(self, name, source, media, task, fruit, part, per_second=None, filters=None):
         """A new collection's config file (its images still to fetch and annotate); ValueError when it cannot be."""
-        return config.new(self.configs, name, source, media, task, fruit, part, per_second, frames)
+        return config.new(self.configs, name, source, media, task, fruit, part, per_second, filters)
 
     def delete(self, name):
         """Delete a collection: its config and its review work; the images on disk stay."""
         self.opened(name)[1].drop()
         config.remove(self.configs, name)
 
-    def set_frames(self, name, per_second, filters=None):
-        """A video collection's config re-picking frames at per_second, its frame filters on or off as filters says
-        ({"blur": False}); None when nothing changes; ValueError for a collection of images."""
+    def set_prepare(self, name, per_second=None, filters=None):
+        """A collection's config with a video's new frame rate and its image filters on or off ({"blur": False}), and
+        what changed ("rate", "filters"); ValueError for a frame rate on a collection of images."""
         self.opened(name)
-        return config.set_frames(self.configs, name, per_second, filters)
+        return config.set_prepare(self.configs, name, per_second, filters)
 
     def export_plan(self, name, again=None):
         """How to export the collection now: its config file and the step's extra arguments; ValueError with the

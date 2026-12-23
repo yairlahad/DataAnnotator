@@ -3,14 +3,17 @@
 const onClose = {};  // dialog id -> what to do when it closes, e.g. clear a form
 
 export function bindModals() {
-  // Give every dialog its × and close it on a click outside its card.
-  document.querySelectorAll(".modal").forEach(m => {
-    const card = m.querySelector(".card");
-    if (!card.querySelector(":scope > .close")) {
-      card.insertAdjacentHTML("afterbegin", `<button type="button" class="close" title="Close (Esc)">&times;</button>`);
-    }
-    m.addEventListener("click", e => { if (e.target === m || e.target.closest(".close")) closeModal(m.id); });
-  });
+  // Give every dialog of the page its × and close it on a click outside its card.
+  document.querySelectorAll(".modal").forEach(bindModal);
+}
+
+export function bindModal(m) {
+  // One dialog's × and its closing on a click outside its card.
+  const card = m.querySelector(".card");
+  if (!card.querySelector(":scope > .close")) {
+    card.insertAdjacentHTML("afterbegin", `<button type="button" class="close" title="Close (Esc)">&times;</button>`);
+  }
+  m.addEventListener("click", e => { if (e.target === m || e.target.closest(".close")) closeModal(m.id); });
 }
 
 export function openModal(id, closed) {
@@ -35,3 +38,4 @@ export function closeOpen() {
   if (m) closeModal(m.id);
   return !!m;
 }
+

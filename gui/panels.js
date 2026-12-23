@@ -145,9 +145,9 @@ function historyList(history) {
 
 function eventText(h) {
   // A whole-image event in short, its details in the tooltip ("dropped: blurry (sharpness ...)" -> "dropped: blurry");
-  // a near-copy's "frame N" links to the image it copies.
+  // a near-copy's "frame N" (or image name) links to the image it copies.
   const short = h.event.replace(/ \(.*\)$/, "").replace("near-copy", "copy");
-  const text = h.copy_of ? short.replace(/frame \d+/, m => `<a class="link" data-open="${h.copy_of}" title="Open that image">${m}</a>`) : short;
+  const text = h.copy_of ? short.replace(/(copy of )(.+)$/, (m, of, what) => `${of}<a class="link" data-open="${h.copy_of}" title="Open that image">${what}</a>`) : short;
   return `<span class="event" title="${h.event}">${text}</span>`;
 }
 

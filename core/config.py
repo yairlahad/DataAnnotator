@@ -40,9 +40,10 @@ def names(folder):
     return sorted(p.stem for p in Path(folder).glob("*.yaml") if p.stem != TEMPLATE)
 
 
-def new(folder, name, source, media, task, fruit, part, per_second=None, frames=None):
+def new(folder, name, source, media, task, fruit, part, per_second=None, filters=None):
     """Write the config of a new collection from the template and return its path; per_second is the frame rate kept
-    from a video, frames its other frame settings (e.g. a filter off: {"blur": 0}). ValueError for a bad name, a name already taken, or an unknown task or fruit."""
+    from a video, filters the image filters on or off ({"blur": False}). ValueError for a bad name, a name already
+    taken, or an unknown task or fruit."""
     path = Path(folder) / f"{name}.yaml"
     if not NAME.match(name):
         raise ValueError("a collection name has letters, digits, _ . - only")
@@ -61,7 +62,8 @@ def new(folder, name, source, media, task, fruit, part, per_second=None, frames=
     cfg["source"] = {"path": source, "media": media, "cache": cfg["source"].get("cache", "./cache"),
                      **(FLIGHT_VIDEO if media == "video" else {}), "meta": {"fruit": fruit}}
     if media == "video":
-        cfg["source"]["frames"] = {"per_second": float(per_second or PER_SECOND[0]), **(frames or {})}
+        cfg["source"]["frames"] = {"per_second": float(per_second or PER_SECOND[0])}
+    switch_filters(cfg, filters)
     cfg["annotator"]["prompts"] = {label: {"prompt": label, "threshold": threshold}}
     # The data root's README: frame + YOLO .txt + video.json per video folder (core/meta.py names it)
     cfg["export"].update(out=f"{share.DATA_ROOT}/{task}/{fruit}/{part}/{name}", part=part, formats=["yolo"],
@@ -70,27 +72,39 @@ def new(folder, name, source, media, task, fruit, part, per_second=None, frames=
     return path
 
 
-def set_frames(folder, name, per_second, filters=None):
-    """Pick a video collection's frames at a new rate per second (replacing an older every-Nth-frame setting), and
-    turn its frame filters on or off ({"blur": False}: off is 0, on drops the 0 for the default, a tuned value stays);
-    fetch then adds the new frames and removes the ones no longer picked. None when nothing changes; ValueError for a
-    collection of images."""
+def set_prepare(folder, name, per_second=None, filters=None):
+    """Change how a collection's images are prepared: a video's frame rate per second (replacing an older
+    every-Nth-frame setting; ValueError for a collection of images), and its image filters on or off. Returns the
+    config's path and what changed ("rate", "filters"), empty when nothing did."""
     path = Path(folder) / f"{name}.yaml"
     text = path.read_text()
-    cfg = yaml.safe_load(text)
-    if cfg["source"].get("media") != "video":
-        raise ValueError("only a video collection has a frame rate")
-    cfg["source"].pop("frame_step", None)
-    frames = cfg["source"]["frames"] = {**(cfg["source"].get("frames") or {}), "per_second": float(per_second)}
+    cfg, old = yaml.safe_load(text), yaml.safe_load(text)
+    if per_second is not None:
+        if cfg["source"].get("media") != "video":
+            raise ValueError("only a video collection has a frame rate")
+        cfg["source"].pop("frame_step", None)
+        cfg["source"]["frames"] = {**(cfg["source"].get("frames") or {}), "per_second": float(per_second)}
+    switch_filters(cfg, filters)
+    changed = [part for part, now, was in (("rate", cfg["source"], old["source"]), ("filters", cfg.get("filters"), old.get("filters")))
+               if now != was]
+    if changed:
+        path.write_text(yaml.safe_dump(cfg, sort_keys=False))
+    return path, changed
+
+
+def switch_filters(cfg, filters):
+    """Turn the config's image filters on or off ({"blur": False}): off writes 0, on removes the 0 so the default
+    applies (a tuned value stays); no filters section is left when nothing is set."""
+    settings = cfg.get("filters") or {}
     for key, on in (filters or {}).items():
         if not on:
-            frames[key] = 0
-        elif frames.get(key) == 0:
-            del frames[key]
-    if yaml.safe_load(text) == cfg:
-        return None
-    path.write_text(yaml.safe_dump(cfg, sort_keys=False))
-    return path
+            settings[key] = 0
+        elif settings.get(key) == 0:
+            del settings[key]
+    if settings:
+        cfg["filters"] = settings
+    else:
+        cfg.pop("filters", None)
 
 
 def remove(folder, name):

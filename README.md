@@ -48,7 +48,7 @@ example, then run the steps:
     cp configs/example.yaml configs/<collection>.yaml
 
     make fetch    <collection>   # bring the images in
-    make filter   <collection>   # (videos) move blurry and near-copy frames to Deleted, restorable
+    make filter   <collection>   # move blurry and near-copy images to Deleted, restorable
     make annotate <collection>   # the model draws boxes
     make serve    <collection>   # review at http://localhost:8000
     make export   <collection>   # when every image is done
@@ -66,8 +66,9 @@ The model uses the GPU when one is reachable, else the CPU.
   ([FUTURE_IMPROVEMENTS.md](FUTURE_IMPROVEMENTS.md)).
 - **Images**: MinIO downloads, video frames and copies of folder images (also from the share) are kept in `cache/`;
   the collection points to them, so keep it. Review then works offline; only fetch and export need the source and share.
-- **Frames** (video): on the collections page, Frames changes how many frames are kept per second of video. New ones
-  are added and annotated; frames no longer picked are removed, with any work done on them.
+- **Frames**: on the collections page, change how many frames are kept per second of
+  video (new ones are added and annotated; frames no longer picked are removed, with any work done on them) and turn
+  the Blurry and Near-copy filters on or off (only the filter runs again).
 - **Delete**: a collection (collections page) loses its boxes and review work; the images stay on disk. An image
   (review page) only leaves review and export, and can be restored.
 - **Export**: goes to `<DATA_ROOT>/<task>/<fruit>/<pool|test>/<collection>/<video>/`, as the README.md there asks,

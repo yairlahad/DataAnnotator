@@ -25,6 +25,7 @@
   <label>Name <input name="name" placeholder="e.g. ldc_r433_oct" required></label>
   <div class="row" id="kinds"></div>
   <div class="row picking" id="videoOnly"></div>
+  <div class="row" id="newFilters"></div>
   <div id="newError"></div>
   <div class="row end"><button type="button" class="secondary" id="cancelNew">Cancel</button>
     <button class="primary">Create</button></div>
@@ -36,9 +37,10 @@
 </div></div>
 <div id="framesModal" class="modal"><form class="card" id="framesForm">
   <h2>Frames</h2>
-  <div class="row picking"></div>
+  <div class="row picking video"></div>
   <div class="row filters"></div>
-  <p class="muted small">New frames are added and annotated; frames no longer picked are removed, with any work done on them.</p>
+  <p class="muted small video">New frames are added and annotated; frames no longer picked are removed, with any work done on them.</p>
+  <p class="muted small">Filtered images go to Deleted with a reason.</p>
   <div class="row end"><button type="button" class="secondary" id="cancelFrames">Cancel</button>
     <button class="primary">Apply</button></div>
 </form></div>

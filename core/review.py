@@ -76,13 +76,13 @@ def delete(record, user, why="deleted", **details):
 
 
 def deletion(record):
-    """Why a deleted image was deleted, short for the image table: "Blurry", "Copy of 320" (with copy_of: the copied
-    image's id), "By hand", or any other reason's text without its details; None when not deleted."""
+    """Why a deleted image was deleted, short for the image table: "Blurry", "Copy of 320" or "Copy of IMG_12" (with
+    copy_of: the copied image's id), "By hand", or any other reason's text without its details; None when not deleted."""
     if record.status != "deleted":
         return None
     last = next((h for h in reversed(record.history) if "was" in h), {})
     why = re.sub(r"^dropped: | \(.*\)$", "", last.get("event", "deleted"))
-    label = {"deleted": "By hand"}.get(why) or re.sub(r"^near-copy of frame ", "Copy of ", why)
+    label = {"deleted": "By hand"}.get(why) or re.sub(r"^near-copy of (frame )?", "Copy of ", why)
     return {"reason": label[:1].upper() + label[1:], **({"copy_of": last["copy_of"]} if "copy_of" in last else {})}
 
 

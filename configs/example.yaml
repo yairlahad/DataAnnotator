@@ -31,7 +31,6 @@ source:
 #   path: "http://hangar.local:9001/browser/<bucket>/<flight folder>"
 #   media: video
 #   frames: {per_second: 1}        # keep about 1 frame per second of video
-#                                  # filter moves blurry frames and near-copies to Deleted, restorable: blur: 0.5, copies: 6; 0 = off
 #   include: "*_C.avi"            # only files with a matching name (here the colour video)
 #   (company, farm, field, date, drone, flight, start time and country come from the MinIO path: core/meta.py)
 # A local folder can describe itself the same way (see core/meta.py):
@@ -44,6 +43,9 @@ source:
 #   imported: auto                 # auto: check its boxes in review; accepted: trust them
 
 # The labels of this collection, in export order (class 0, 1, ...). The GUI and export use them.
+# The filter step moves blurry images and near-copies to Deleted, restorable (defaults in core/filter.py):
+# filters: {blur: 0.5, copies: 6}   # 0 turns one off
+
 classes: [orange]
 
 # The model that draws boxes (used by annotate).

@@ -1,4 +1,5 @@
 // What keys and buttons do: the actions, and the buttons of the top bar, tool bar and image panel.
+import { dialog } from "./dialog.js";
 import { $, S, editable, keepPrefs } from "./state.js";
 import { api, loadQueue, open, restoreImage, save } from "./api.js";
 import { fit, render } from "./canvas.js";
@@ -28,7 +29,7 @@ async function deleteImage() {
   // Take the open image out of review and export after asking, then open its neighbour in the table.
   if (S.rec.status === "deleted" || !editable()) return;
   const name = S.rec.path.split("/").pop();
-  if (!confirm(`Delete ${name}? It leaves review and export; the Deleted filter lists it, to restore it.`)) return;
+  if (!await dialog({ title: `Delete ${name}?`, text: "It leaves review and export. The Deleted tab lists it, to restore it.", ok: "Delete", danger: true })) return;
   const next = neighbour(1) || neighbour(-1);
   await api(`/images/${S.rec.id}`, { method: "DELETE" });
   await loadQueue();

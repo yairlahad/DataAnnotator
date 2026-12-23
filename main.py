@@ -13,20 +13,20 @@ from core import config
 from core.annotate import annotate
 from core.export import AGAIN, export
 from core.fetch import fetch
-from core.filter import filter_frames
+from core.filter import filter_images
 from gui.server import PORT, serve
 
 
 def prepare(cfg):
     """Fetch, filter, then annotate: what a new collection runs before it can be reviewed."""
     fetch(cfg)
-    filter_frames(cfg)
+    filter_images(cfg)
     annotate(cfg)
 
 
 COMMANDS = {  # the flow, in order
     "fetch": fetch,             # bring the source's images in
-    "filter": filter_frames,    # drop blurry and near-copy video frames
+    "filter": filter_images,    # drop blurry and near-copy images
     "annotate": annotate,       # the model draws boxes
     "prepare": prepare,         # fetch, filter, annotate (what New collection runs)
     "serve": serve,             # a person reviews and fixes them in the GUI

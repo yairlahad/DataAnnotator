@@ -3,6 +3,7 @@
 import { $, S, exportLines, lock } from "./state.js";
 import { api, loadQueue, open } from "./api.js";
 import { closeModal, openModal } from "./modal.js";
+import { dialog } from "./dialog.js";
 
 const POLL_MS = 2000;  // how often a running export is checked
 const finished = q => q.status === "done" || q.status === "deleted";
@@ -27,8 +28,8 @@ async function follow() {
   S.cfg = await api("/config");
   refreshExport();
   if (S.cfg.job && S.cfg.job.running) return setTimeout(follow, POLL_MS);
-  if (S.cfg.job && S.cfg.job.error) alert(`Export failed.\n\n${S.cfg.job.error.replace(/^\w+ stopped: /m, "")}`);
-  else if (S.cfg.exported) alert(`Exported to:\n\n${S.cfg.export_to}`);
+  if (S.cfg.job && S.cfg.job.error) dialog({ title: "Export failed", text: S.cfg.job.error.replace(/^\w+ stopped: /m, ""), cancel: null });
+  else if (S.cfg.exported) dialog({ title: "Exported", text: `To ${S.cfg.export_to}`, cancel: null });
 }
 
 async function run(again) {
@@ -39,7 +40,7 @@ async function run(again) {
     S.cfg.job = { step: "export", running: true, line: "" };
     refreshExport();
     setTimeout(follow, 300);
-  } catch (err) { alert(err.message); }
+  } catch (err) { dialog({ title: "Could not export", text: err.message, cancel: null }); }
 }
 
 async function startExport() {
@@ -50,20 +51,19 @@ async function startExport() {
     return openModal("reexportModal");
   }
   const n = S.queue.filter(q => q.status === "done").length;
-  if (!confirm(`Export ${n.toLocaleString()} images of ${S.collection} with their boxes to:\n\n${S.cfg.export_to}\n\n` +
-               "You can export it again later.")) return;
+  if (!await dialog({ title: `Export ${n.toLocaleString()} images?`, text: `With their boxes, to ${S.cfg.export_to}. You can export again later.`, ok: "Export" })) return;
   run();
 }
 
 async function completeAll() {
   // Complete every image still in review, after a confirm; then show them done.
   const left = S.queue.filter(q => !finished(q)).length;
-  if (!confirm(`Complete all ${left.toLocaleString()} images still in review? Their unchecked boxes are approved as they are.`)) return;
+  if (!await dialog({ title: `Complete all ${left.toLocaleString()} images?`, text: "Their unchecked boxes are approved as they are.", ok: "Complete all" })) return;
   try {
     await api("/complete-all", { method: "POST" });
     await loadQueue();
     if (S.rec) open(S.rec.id);
-  } catch (err) { alert(err.message); }
+  } catch (err) { dialog({ title: "Could not complete", text: err.message, cancel: null }); }
 }
 
 export function bindExport() {
