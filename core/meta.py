@@ -86,6 +86,20 @@ def camera(cache, source):
             "fps": cam["INIT_VALUES"]["FPS"]}
 
 
+def flight_zone(cache, source, drone):
+    """The zone a drone flew in its flight, from the flight's FLIGHT_ZONES.json in the cache (fetch downloads it): its
+    number, how many zones the field was split into, and the drones of the others; None when it is not there."""
+    path = Path(cache) / "minio" / source.get("bucket", "") / flight_folder(source) / "FLIGHT_ZONES.json"
+    if source.get("type") != "minio" or not path.is_file():
+        return None
+    text = path.read_text()
+    count = re.search(r'"NUM_ZONES"\s*:\s*"?(\d+)', text)  # the drone writes the zones' map unescaped: not JSON
+    zones = dict(re.findall(r'"(\d+)"\s*:\s*"([^"]+)"', text))
+    zone = next((z for z, d in zones.items() if d == drone), None)
+    return {"zone": zone and int(zone), "of": int(count.group(1)) if count else len(zones),
+            "others": [d for z, d in sorted(zones.items(), key=lambda x: int(x[0])) if d != drone]}
+
+
 def tags(cache, source):
     """The events tagged during a MinIO frame's segment (e.g. an emergency landing), from its TagDescription.txt in
     the cache: each with its time, reason and description; [] when there are none."""
@@ -99,3 +113,23 @@ def tags(cache, source):
         if fields and tag not in found:  # the drone may write the same tag more than once
             found.append(tag)
     return found
+
+
+def recording(metas, cache):
+    """A recording (one video of one segment of a drone's flight, or a folder of images) as its images' metas tell
+    it: where and how it was made, where it is stored, its camera and the events tagged during it. Export writes it
+    as recording.json; the collection menu shows it. duration_s: the whole video's length in seconds; flight_zone: the
+    zone of the field its drone flew."""
+    meta, src = metas[0], metas[0].get("source", {})
+    time = meta.get("time") or ""
+    where = src.get("path", "") if "fps" in src else str(Path(src.get("path", "")).parent)  # its video, or its folder
+    return {**{k: v for k, v in meta.items() if k not in ("source", "video", "fruit", "time")},
+            **({"time": f"{time[:2]}:{time[2:4]}:{time[4:6]}" if len(time) == 6 and time.isdigit() else time}
+               if time else {}),
+            src.get("type", "source"): "/".join(filter(None, [src.get("bucket"), where])),
+            **({"duration_s": round(src["frames"] / src["fps"], 1)} if "fps" in src and src.get("frames") else {}),
+            "frames_picked": (f"every {src['frame_step']}th frame of a {src['fps']:g} fps video; frame = frame number"
+                              if "fps" in src else "images, not video frames: one folder, never split"),
+            "camera": camera(cache, src), "flight_zone": flight_zone(cache, src, meta.get("drone")),
+            "tags": tags(cache, src)}
+

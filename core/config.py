@@ -41,9 +41,9 @@ def names(folder):
     return sorted(p.stem for p in Path(folder).glob("*.yaml") if p.stem != TEMPLATE)
 
 
-def new(folder, name, source, media, task, fruit, part, per_second=None, filters=None):
+def new(folder, name, source, media, task, fruit, part, per_second=None, filters=None, description=""):
     """Write the config of a new collection from the template and return its path; per_second is the frame rate kept
-    from a video, filters the image filters on or off ({"blur": False}). ValueError for a bad name, a name already
+    from a video, filters the image filters on or off ({"blur": False}), description a line on what its images are. ValueError for a bad name, a name already
     taken, or an unknown task or fruit."""
     path = Path(folder) / f"{name}.yaml"
     if not NAME.match(name):
@@ -61,7 +61,8 @@ def new(folder, name, source, media, task, fruit, part, per_second=None, filters
     cfg.update(name=name, classes=[label])
     cfg["collection"]["path"] = f"collections/{name}"
     cfg["source"] = {"path": source, "media": media, "cache": cfg["source"].get("cache", "./cache"),
-                     **(FLIGHT_VIDEO if media == "video" else {}), "meta": {"fruit": fruit}}
+                     **(FLIGHT_VIDEO if media == "video" else {}), "meta": {"fruit": fruit},
+                     **({"description": description} if description else {})}
     if media == "video":
         cfg["source"]["frames"] = {"per_second": float(per_second or DEFAULT_PER_SECOND)}
     switch_filters(cfg, filters)

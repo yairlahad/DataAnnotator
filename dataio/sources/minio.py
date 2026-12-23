@@ -8,14 +8,15 @@ Credentials come only from the environment, never from code or config (as algo-i
 import base64
 import os
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 HOST_ALIASES = {"hangar.local": "10.10.20.240"}  # console names that do not resolve on every machine
 HANGAR_HOSTS = {"10.10.20.240", "10.10.20.200"}
 DEFAULT_PORT = "61101"  # the S3 API port; the link's own port is the web console's
 # The company's flight folders: <company>/<site>/<field>/<date>/<unit>/<drone>/<flight>/<segment>/ (core/meta.py).
 FLIGHT_LEVELS = 7
-FLIGHT_FILES = ("systemConfig.json",)  # in the flight's folder: its devices, cameras included
+FLIGHT_FILES = ("systemConfig.json", "FLIGHT_ZONES.json")  # in the flight's folder: its devices (cameras included),
+# and the zones the field was split into, one per drone
 SEGMENT_FILES = ("TagDescription.txt",)  # in a segment's folder: events tagged during it (e.g. an emergency landing)
 
 
@@ -51,6 +52,17 @@ def parse_link(link):
         bucket, encoded = parts[0], parts[-1] if len(parts) > 2 else ""
         folder = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)).decode() if encoded else ""
     return host, bucket, folder.strip("/")
+
+
+def link_to(link, folder):
+    """A console link, in link's style, to another folder of its bucket (e.g. a flight's folder from a video's link)."""
+    url = urlparse(link)
+    if "/browser/" in url.path:
+        base = url.path.split("/browser/", 1)[0] + "/browser/" + url.path.split("/browser/", 1)[1].partition("/")[0]
+        return url._replace(path=f"{base}/{quote(folder)}/").geturl()
+    bucket = url.path.split("/buckets/", 1)[1].split("/")[0]
+    encoded = base64.b64encode(f"{folder}/".encode()).decode().rstrip("=")  # as the console writes it, unpadded
+    return url._replace(path=f"{url.path.split('/buckets/', 1)[0]}/buckets/{bucket}/browse/{encoded}").geturl()
 
 
 def folder_of(s3, bucket, path):

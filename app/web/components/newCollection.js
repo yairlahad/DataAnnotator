@@ -1,5 +1,5 @@
-// The New collection form: a source (MinIO link or a folder, Browse opens the computer's folder dialog), a name, its
-// media, task, fruit and use, a video's frame picking and the image filters. On Create its images are prepared.
+// The New collection form: a source (MinIO link or a folder, Browse opens the computer's folder dialog), a name, a
+// short description, its media, task, fruit and use, a video's frame picking and the image filters. On Create its images are prepared.
 import { $ } from "../lib/state.js";
 import { request } from "../api/client.js";
 import { closeModal, openModal } from "./modal.js";

@@ -5,10 +5,11 @@ Errors: NotFound for an unknown collection or image, ValueError for a request th
 for a person).
 """
 import os
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
-from core import config, export, review, share
+from core import config, export, meta as image_meta, review, share
+from dataio.sources import minio
 from core.filter import FILTERS
 from core.schema import from_dict, to_dict
 
@@ -19,7 +20,20 @@ class NotFound(LookupError):
 
 def info(cfg):
     """Where the collection's images come from and what they are."""
-    return {"name": cfg["name"], "source": cfg["source"].get("path", ""), "media": cfg["source"].get("media", "images")}
+    return {"name": cfg["name"], "source": cfg["source"].get("path", ""), "media": cfg["source"].get("media", "images"),
+            "description": cfg["source"].get("description", "")}
+
+
+def link(cfg, recording):
+    """Where a recording is stored, as the menu links it: its segment's folder in MinIO (a console link in the style of
+    the collection's own link), or its local folder. Its kind, the folder, and the link ("" when none)."""
+    if "minio" in recording:
+        bucket, _, video = recording["minio"].partition("/")
+        folder = str(Path(video).parent)
+        paths = cfg["source"].get("path", "")
+        web = next((p for p in (paths if isinstance(paths, list) else [paths]) if minio.matches(p)), "")
+        return {"type": "minio", "folder": f"{bucket}/{folder}", "link": web and minio.link_to(web, folder)}
+    return {"type": "local", "folder": recording.get("local", ""), "link": ""}
 
 
 def images_in(cfg, records):
@@ -40,9 +54,9 @@ def row(record, confidence):
 
 def overview(cfg, records, full=False):
     """A collection in short, for the collections list: where its images come from, its part, its images counted, the
-    frame rates kept, its frame filters on or off. full adds its menu: formats, sizes, source folders (one per source type: the folder all its
-    images share), editors, video length, frames picking dropped by why, segments with their start times, and every
-    other meta field's values."""
+    frame rates kept, its frame filters on or off. full adds its menu: its fruit, formats, sizes, editors, frames
+    dropped by why, and its recordings (as export describes them, with their link, where their images are read from
+    and their frames kept)."""
     uniq = lambda xs: sorted({x for x in xs if x not in (None, "")}, key=str)
     src = lambda r: r.meta.get("source", {})
     videos = {src(r)["path"]: src(r) for r in records if "fps" in src(r)}
@@ -51,23 +65,22 @@ def overview(cfg, records, full=False):
              "filters": {k: (cfg.get("filters") or {}).get(k) != 0 for k in FILTERS}}
     if not full:
         return short
-    meta = lambda r: {k: v for k, v in r.meta.items() if k != "source"}
-    folders = {}
-    for s in map(src, records):
-        if s.get("path"):
-            folders.setdefault(s.get("type", ""), set()).add("/".join(filter(None, [s.get("bucket"), str(Path(s["path"]).parent)])))
-    segments = sorted({(m.get("segment", ""), m.get("time", "")) for r in records if "fps" in src(r) for m in [meta(r)]})
+    by_recording, e = defaultdict(list), cfg.get("export", {})
+    for r in records:  # grouped as export lays them out, so the menu shows the folders export writes
+        by_recording[export.folder(e.get("layout", "{video}"), r, e.get("part", "pool"))].append(r)
+    cache = cfg["source"].get("cache", "cache")
+    recordings = []
+    for name, rs in sorted(by_recording.items()):
+        about = image_meta.recording([r.meta for r in rs], cache)
+        recordings.append({"recording": name, **about, "link": link(cfg, about), "images_in": images_in(cfg, rs),
+                           "frames": sum(r.status != "deleted" for r in rs)})
     return {**short, "formats": uniq(Path(r.path).suffix[1:].upper() for r in records),
             "sizes": uniq(f"{r.width} × {r.height}" for r in records),
-            "folders": [{"type": t, "folder": os.path.commonpath(sorted(fs))} for t, fs in sorted(folders.items())],
-            "images_in": images_in(cfg, records),
+            "fruit": uniq(r.meta.get("fruit") for r in records),
             "editors": uniq(h["by"] for r in records for h in r.history),
-            "seconds": sum(v["frames"] / v["fps"] for v in videos.values()),
             "dropped": dict(Counter(r.history[-1]["event"].split()[1] for r in records if r.status == "deleted"
                                     and r.history[-1].get("event", "").startswith("dropped:"))),  # e.g. {"blurry": 3}
-            "segments": [{"segment": g, "time": t} for g, t in segments if g or t],
-            "data": {k: uniq(str(meta(r).get(k)) for r in records if meta(r).get(k) is not None)
-                     for k in dict.fromkeys(k for r in records for k in meta(r)) if k not in ("time", "segment")}}
+            "recordings": recordings}
 
 
 def export_state(cfg, store):
@@ -139,9 +152,9 @@ class Backend:
         return {**overview(cfg, store.records(), full=True), "path": cfg["collection"].get("path", ""),
                 **export_state(cfg, store)}
 
-    def create(self, name, source, media, task, fruit, part, per_second=None, filters=None):
+    def create(self, name, source, media, task, fruit, part, per_second=None, filters=None, description=""):
         """A new collection's config file (its images still to fetch and annotate); ValueError when it cannot be."""
-        return config.new(self.configs, name, source, media, task, fruit, part, per_second, filters)
+        return config.new(self.configs, name, source, media, task, fruit, part, per_second, filters, description)
 
     def delete(self, name):
         """Delete a collection: its config and its review work; the images on disk stay."""

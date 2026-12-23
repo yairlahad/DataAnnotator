@@ -13,32 +13,28 @@ across it, e.g. `frames: {per_scene: 3, scene_change: 0.3}`. Tune scene_change o
 Run the model again from the GUI on one image, a chosen set of images, or a zoomed area of an image (small fruit the
 model missed at full size). New boxes join as unchecked; boxes already reviewed stay as they are.
 
-## 3. Faster export: rebuild the index only when needed
-Built: Export into the data root (DATA_ROOT, 160 today), Replace that updates only what changed, and a log of each
-export. What stays slow is the data root's own `make_index.py` (in each fruit folder), run after every export: it
-re-reads every label of the fruit folder over the network (about 16,000 for OD/oranges), minutes each time. Its
-`index.csv` lists each image with its box count and the video.json fields, so the rebuild can be skipped when an
-export adds or removes no image and keeps every image's box count (e.g. boxes only moved). A faster index itself
-is the share owner's change (`index.csv` is never edited by hand, per its README).
+## 3. No image twice in the training data
+The share's rule: every frame is there once, and one recording's frames are never on two sides (pool and test).
+Export checks neither yet, and it already happened: nicola_night_check (256 images of
+training_data/OD_datasets/oranges/nicola_night_dataset/train) duplicates part of pool/nicola.
+- Where the facts are: every recording folder has a `frames.csv` with each frame's md5 (the OD collections built on
+  2026-12-07 keep their old path there too).
+- Plan: before writing, export computes its images' md5s and reads every `frames.csv` under the fruit's `pool/` and
+  `test/` (its own earlier export aside); it stops or warns (to decide) on a match, naming where. If that read gets
+  slow (about 600 KB per 10k-frame recording), keep one generated md5 list per fruit as a cache.
+- Then reconsider "Export as a new folder": it always copies the same images again.
 
-## 4. No image twice in the training data (pending Noam's OK)
-The data root's README rule 1: every frame is there once (checked by md5); rule 2: one video's frames never on two
-sides (pool and test). Today export checks neither, and it already happened: nicola_night_check (256 images of
-training_data/OD_datasets/oranges/nicola_night_dataset/train) duplicates part of pool/nicola, which Noam migrated
-with Nicola's hand labels. "Export as a new folder" (_v2) also copies the same images again.
-- Where the facts are: each fruit folder's `sources.csv` (image, md5, boxes, old_path) lists every image Noam's
-  migration (build_od.py, 2026-12-07, old training_data/ -> training_data_updated/) brought in; nothing updates it
-  since. `video.json` describes a folder only (its "local"/"minio" key holds just the first image's path).
-- Agreed plan: one source of truth, `sources.csv`. Export appends a row per image it adds (md5 of the source image,
-  computed locally, and where it came from) and removes rows of images it removes (Replace, deletions). Before
-  writing, export computes the md5s of its images and stops when any is already in `sources.csv`, in pool or test,
-  naming where. Videos can also be matched by folder name (<drone>_<flight>_<segment>_vid_<date>_<time>).
-- Ask Noam first: `sources.csv` is his file and his README does not say others may write to it.
-- Then reconsider "Export as a new folder": it always breaks rule 1.
-
-## 5. Segmentation
+## 4. Segmentation
 New collection shows the Segmentation task greyed out: it needs an annotator that draws masks (a second
-`core/annotators/` file) and an export of `<frame>_seg.png` per the data root's README.
+`core/annotators/` file) and an export of `<frame>_seg.png` per the share's Segmentation README.
+- The share's Segmentation folders (oranges, apples, cables) are still in the old layout (`video.json`, `index.csv`,
+  `make_index.py`, `sources.csv`): convert them as OD was (`recording.json`, `frames.csv`, `collection.json`,
+  `recordings.csv`), then check the draft `Segmentation/README.md` against the data and drop its draft note.
+
+## 5. ArucoCleaner
+The share's `ArucoCleaner/all` is in the old layout too, and DataAnnotator does not make its labels (`_clean.png`,
+`_mask.png`). Convert it as OD was, then check the draft `ArucoCleaner/README.md` (what the model removes, the UVC
+camera) and drop its draft note.
 
 ## 6. Data storage
 Today every collection is only on this machine (collections/<name>, git-ignored): a disk failure loses the review work.
@@ -57,14 +53,16 @@ Today every collection is only on this machine (collections/<name>, git-ignored)
 Today export writes straight to the share, so it needs the VPN. Split when offline exports or other destinations
 (MinIO, another machine) are needed:
 - Build (`make export`): the layout, labels and a manifest into `exports/<collection>/<date>/`, offline.
-- Publish (`make publish`): copy the latest build to the share (first / replace / new, atomic), then `make_index.py`.
+- Publish (`make publish`): copy the latest build to the share (first / replace / new, atomic).
 - The GUI's Export button does both in one click; if the share is unreachable, the build is kept and the next
   click only publishes it.
 - Open: builds link to `cache/` images (small, plus `make pack` to zip a standalone copy) or copy them.
 
 ## Other
 - Who did a change or an export is the computer's login name; people sharing one account all show as it.
-- Code tidy, agreed for later: merge core/schema.py and core/meta.py into one file about an image.
+- Collection and Recording in core/schema.py, as the share's README lays them out: today the schema has only
+  images, each repeating its recording's details (site, drone, flight ...) in its meta, and a recording is found by
+  grouping images (core/meta.py `recording`, used by export and the collection menu).
 - Docker (parked): `run.sh`: test it (needs the user in the docker group, and the NVIDIA container toolkit for the GPU, else annotate
   runs on the CPU); let `serve` run with no config (the collections page); New collection in the container sees only
   the folders mounted, so mount the folders a new local source needs.
@@ -72,6 +70,6 @@ Today export writes straight to the share, so it needs the VPN. Split when offli
   (as `algo-investigation-tools/.github/workflows/docker-template.yml`) and make `run.sh` pull it before building.
 - Move dataio/ (the data fetcher) to its own repo so ObjectDetection can share it.
 - Several links in one collection (e.g. a few flights): `source.path` as a list that fetch reads in turn, and a way
-  to add links in New collection. Meta and export already work per image.
+  to add links in New collection. Export and the menu already work per recording, and collection.json lists links.
 - GUI: an Update button in a collection's menu (fetch new images, annotate them); meta fields in New collection for a
   local folder (company, site, date).

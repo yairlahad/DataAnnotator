@@ -45,7 +45,7 @@ async function run(again) {
 async function startExport() {
   // First export after a confirm; an exported collection asks how to export it again.
   if (S.cfg.exported) {
-    const again = await dialog({ title: "Export again", text: [`Already exported to ${S.cfg.export_to}`, ...exportLines(S.cfg.exports)].join("\n"),
+    const again = await dialog({ title: "Export again", text: `Already exported to ${S.cfg.export_to}\nLast: ${exportLines(S.cfg.exports).at(-1)}`,
       choices: [{ value: "replace", label: "Replace it", note: "Update the same folder with only what changed.", primary: true },
                 { value: "new", label: "Export as a new folder", note: "Keeps the old one, so the images are there twice." }] });
     if (again) run(again);

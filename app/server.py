@@ -78,10 +78,11 @@ def create_app(configs, user):
     @app.post("/api/collections")
     def new_collection(body: dict):
         """A new collection from the New collection form (name, source, media, task, fruit, part, per_second for a
-        video, filters on or off); its images are then fetched, filtered and annotated in the background."""
+        video, filters on or off, an optional description); its images are then fetched, filtered and annotated in the background."""
         with answered():
             path = backend.create(body["name"].strip(), body["source"].strip(), body["media"], body["task"],
-                                  body["fruit"], body["part"], body.get("per_second"), body.get("filters"))
+                                  body["fruit"], body["part"], body.get("per_second"), body.get("filters"),
+                                  body.get("description", "").strip())
         jobs.start(path.stem, NEW_STEPS, path)
         return {"created": path.stem}
 

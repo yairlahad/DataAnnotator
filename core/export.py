@@ -1,8 +1,11 @@
 """Export: copy each finished image into its folder of the layout and write its labels there in every format asked.
-Each fact is written once, at the widest folder it is true for (rules in the fruit folder's README.md):
-    <collection>/collection.json    where it was recorded (one flight: site, drone, ...), how it was labelled, exported
-    <collection>/frames.csv         one row per frame: its folder, boxes and md5
-    <collection>/<segment>/<frame>.png + labels   a segment of the flight; its folder name says which
+A file describes the folder it is in, so a folder can be moved or copied whole (rules in the fruit folder's README.md):
+    <collection>/collection.json                why these flights were grouped (their links), labelling, export
+    <collection>/recordings.csv                 one line per recording, made from the files below (never edited)
+    <collection>/<recording>/recording.json     where and how it was recorded (company ... flight, segment), camera, tags
+    <collection>/<recording>/frames.csv         one row per frame: its boxes and md5
+    <collection>/<recording>/<frame>.png + labels
+A recording is one video of one segment of one drone's flight, its folder named <drone>_<flight>_<segment>_vid_<date>_<time>.
 
 New collections are exported into the company's data root, <DATA_ROOT>/<task>/<fruit>/<pool|test>/<collection>/<video>/.
 The layout is a path template over an image's metadata
@@ -27,8 +30,10 @@ from pathlib import Path
 from core import config, meta as image_meta, plugins, share
 from core.review import unfinished
 
-COLLECTION_FILE, FRAMES_FILE = "collection.json", "frames.csv"
-PER_SEGMENT = ("segment", "time", "video")  # meta that differs between a flight's segments: their folder names say it
+COLLECTION_FILE, RECORDINGS_FILE = "collection.json", "recordings.csv"
+RECORDING_FILE, FRAMES_FILE = "recording.json", "frames.csv"
+RECORDINGS_COLUMNS = ["recording", "company", "site", "field", "date", "drone", "flight", "segment", "frames", "boxes",
+                      "tags"]  # the overview's columns, read from each recording.json
 EXPORTED = ("accepted", "edited")  # box review states that go out: approved or adjusted by a person
 AGAIN = ("new", "replace")  # how an exported collection is exported again
 
@@ -92,47 +97,48 @@ def export(cfg, again=None):
     e, store = cfg["export"], config.store(cfg)
     records = list(store.records())
     out = build(records, [plugins.create("exporters", {"name": f}) for f in e["formats"]], list(cfg["classes"]),
-                e.get("layout", ""), e.get("part", "pool"), latest(e["out"], store.exports()), again,
-                cfg["source"].get("cache", "cache"))
+                e.get("layout", ""), e.get("part", "pool"), latest(e["out"], store.exports()), again, cfg["source"])
     store.log_export({"at": datetime.now().isoformat(timespec="minutes"), "by": getpass.getuser(),
                       "how": again or "first", "to": str(out), "state": fingerprint(records)})
     print(f"exported to {share.where(out)}", flush=True)
 
 
-def build(records, exporters, classes, layout, part, out, again=None, cache="cache"):
+def build(records, exporters, classes, layout, part, out, again=None, source=None):
     """Export the finished collection and return the folder it went to (beside out for again="new"); ValueError
-    with the reason, in words for a person, when it cannot."""
+    with the reason, in words for a person, when it cannot. source: the collection's source settings (its links and
+    the cache where fetch keeps the flights' side files)."""
+    source = source or {}
     records = list(records)
     if why := problem(records, out, again):
         raise ValueError(why)
     new = target(out, again)
     try:
         if new.exists():
-            update(records, exporters, classes, layout, part, new, cache)
+            update(records, exporters, classes, layout, part, new, source)
         else:
-            write_new(records, exporters, classes, layout, part, new, cache)
+            write_new(records, exporters, classes, layout, part, new, source)
     except OSError as err:
         raise ValueError(f"could not write to {share.where(new)}: {err.strerror or err}. "
                          "Check the folder can be written, then export again.") from None
     return new
 
 
-def write_new(records, exporters, classes, layout, part, root, cache):
+def write_new(records, exporters, classes, layout, part, root, source):
     """The export in the new folder root; on any failure the folder is removed, so no half export counts as done."""
     root.mkdir(parents=True)
     try:
-        write(records, exporters, classes, layout, part, root, cache)
+        write(records, exporters, classes, layout, part, root, source)
     except BaseException:
         shutil.rmtree(root, ignore_errors=True)
         raise
 
 
-def update(records, exporters, classes, layout, part, out, cache):
+def update(records, exporters, classes, layout, part, out, source):
     """Bring an earlier export up to date with only what changed: the export is made in a local folder with links to
     the images, then synced into out."""
     staging = Path(tempfile.mkdtemp(prefix="export-"))
     try:
-        write(records, exporters, classes, layout, part, staging, cache, link=True, collection=out.name)
+        write(records, exporters, classes, layout, part, staging, source, link=True, collection=out.name)
         n = sync(staging, out)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
@@ -175,73 +181,76 @@ def kept(record, classes):
     return [a for a in record.annotations if a.label in classes and a.status in EXPORTED]
 
 
-def write(records, exporters, classes, layout, part, root, cache, link=False, collection=None):
-    """Every image not deleted, with its labels, into its segment folder under root, and the collection's
-    collection.json and frames.csv (images linked, not copied, with link; collection: its name, else root's;
-    cache: where fetch keeps the flight's side files)."""
+def write(records, exporters, classes, layout, part, root, source, link=False, collection=None):
+    """Every image not deleted, with its labels, into its recording's folder under root with the folder's
+    recording.json and frames.csv; then the collection's collection.json and recordings.csv (images linked, not
+    copied, with link; collection: its name, else root's)."""
+    cache = source.get("cache", "cache")
     groups = defaultdict(list)
     for r in records:
         if r.status != "deleted":
             groups[folder(layout, r, part)].append(r)
-    frames = []
-    for sub, group in groups.items():
+    recordings = []
+    for sub, group in sorted(groups.items()):
         out_dir = root / sub
         out_dir.mkdir(parents=True, exist_ok=True)
         items = [(copy_image(r, out_dir, link), r, kept(r, classes)) for r in group]
         for exporter in exporters:
             exporter.write(items, classes, out_dir)
-        frames += [{"folder": sub, "frame": name, "boxes": len(k), "md5": md5(r.path)} for name, r, k in items]
-    frames.sort(key=lambda f: (f["folder"], f["frame"]))
-    write_frames(root / FRAMES_FILE, frames)
+        frames = sorted(({"frame": name, "boxes": len(k), "md5": md5(r.path)} for name, r, k in items),
+                        key=lambda f: f["frame"])
+        write_csv(out_dir / FRAMES_FILE, frames, ["frame", "boxes", "md5"])
+        info = recording_info(group, frames, cache)
+        write_json(out_dir / RECORDING_FILE, info)
+        recordings.append({"recording": sub, **info})
     kept_records = [r for g in groups.values() for r in g]
-    segments = {sub: image_meta.tags(cache, g[0].meta.get("source", {})) for sub, g in sorted(groups.items())}
-    info = collection_info(collection or root.name, kept_records, segments, sum(f["boxes"] for f in frames), cache)
-    (root / COLLECTION_FILE).write_text(json.dumps(info, indent=1, ensure_ascii=False))
+    write_json(root / COLLECTION_FILE, collection_info(collection or root.name, kept_records, recordings, source))
+    write_csv(root / RECORDINGS_FILE, [overview(r) for r in recordings], RECORDINGS_COLUMNS)
 
 
-def write_frames(path, frames):
-    """The collection's frames.csv: one row per frame, for checks across collections (the same md5 is the same image)."""
+def write_json(path, data):
+    """A json file the way every export writes one."""
+    path.write_text(json.dumps(data, indent=1, ensure_ascii=False))
+
+
+def write_csv(path, rows, columns):
+    """A csv file of rows with these columns (other keys left out)."""
     with open(path, "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=["folder", "frame", "boxes", "md5"])
+        w = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
         w.writeheader()
-        w.writerows(frames)
+        w.writerows(rows)
 
 
 def md5(path):
-    """A file's fingerprint: the same md5 means the same bytes."""
+    """A file's fingerprint: the same md5 means the same bytes, so the same image shows up in two places."""
     with open(path, "rb") as fh:
         return hashlib.md5(fh.read()).hexdigest()
 
 
-def collection_info(name, records, segments, boxes, cache):
-    """The collection's collection.json: where it was recorded (one flight, so the same for every segment) and by
-    which camera, where it is stored, how its frames were picked and labelled, when it was exported, and its segments
-    with the events tagged during each (segments: folder -> tags)."""
-    meta, src = records[0].meta, records[0].meta.get("source", {})
+def recording_info(group, frames, cache):
+    """A recording's recording.json: its description (core/meta.py) and its counts."""
+    return {**image_meta.recording([r.meta for r in group], cache),
+            "frames": len(frames), "boxes": sum(f["boxes"] for f in frames)}
+
+
+def collection_info(name, records, recordings, source):
+    """The collection's collection.json: what its creator chose (its description, its links: the flights it was made
+    from), how it was labelled, who checked it, when it was exported, and its totals. Where each recording was made is in its own
+    recording.json: a collection may join flights of any company, site or drone."""
     models = sorted({a.made_by.split(":")[0] for r in records for a in r.annotations if not a.made_by.startswith("human")})
     people = sorted({h["by"] for r in records for h in r.history if not h.get("event")})
-    folders = sorted({str(Path(r.meta.get("source", {}).get("path", "")).parent) for r in records})
-    return {"collection": name,
-            **{k: v for k, v in meta.items() if k not in ("source", "fruit", *PER_SEGMENT)},
-            src.get("type", "source"): "/".join(filter(None, [src.get("bucket"), common_folder(folders)])),
-            "frames_picked": (f"every {src['frame_step']}th frame of a {src['fps']:g} fps video; frame = frame number"
-                              if "fps" in src else "images, not video frames: one folder, never split"),
-            "camera": image_meta.camera(cache, src),
+    links = source.get("path", [])
+    return {"collection": name, **({"description": source["description"]} if source.get("description") else {}),
+            "links": links if isinstance(links, list) else [links],
             "labels": f"{', '.join(models) or 'no model'} pre-labels, checked by hand in DataAnnotator",
             "checked_by": people, "exported": datetime.now().isoformat(timespec="minutes"),
-            "exported_by": getpass.getuser(), "frames": len(records), "boxes": boxes,
-            "segments": {sub: {"tags": t} for sub, t in segments.items()}}
+            "exported_by": getpass.getuser(), "recordings": len(recordings),
+            "frames": sum(r["frames"] for r in recordings), "boxes": sum(r["boxes"] for r in recordings)}
 
 
-def common_folder(folders):
-    """The deepest folder all the given folders are in, e.g. a flight's folder from its segments' folders."""
-    parts = [f.split("/") for f in folders]
-    common = []
-    for level in zip(*parts):
-        if len(set(level)) > 1:
-            break
-        common.append(level[0])
-    return "/".join(common)
+def overview(recording):
+    """A recording's line in recordings.csv: the fields people scan for, its tags as their reasons."""
+    return {**recording, "tags": "; ".join(t["reason"] for t in recording.get("tags", []) if t.get("reason"))}
 
 
 def copy_image(record, out_dir, link=False):

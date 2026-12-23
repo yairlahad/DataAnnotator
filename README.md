@@ -59,6 +59,7 @@ The model uses the GPU when one is reachable, else the CPU.
   ([FUTURE_IMPROVEMENTS.md](FUTURE_IMPROVEMENTS.md)).
 - **Images**: MinIO downloads, video frames and copies of folder images (also from the share) are kept in `cache/`;
   the collection points to them, so keep it. Review then works offline; only fetch and export need the source and share.
-- **Export**: goes to `<DATA_ROOT>/<task>/<fruit>/<pool|test>/<collection>/<video>/`, as the README.md there asks,
-  with a `collection.json` (where it was recorded, how it was labelled) and a `frames.csv` (each frame's boxes and md5). While it runs the collection can be viewed but not changed. Each export is noted in
+- **Export**: goes to `<DATA_ROOT>/<task>/<fruit>/<pool|test>/<collection>/<recording>/`, laid out as the README.md
+  there describes: a `collection.json` and `recordings.csv` for the collection, a `recording.json` and `frames.csv`
+  in each recording's folder. While it runs the collection can be viewed but not changed. Each export is noted in
   `collections/<collection>/exports.jsonl`.
