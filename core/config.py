@@ -70,15 +70,25 @@ def new(folder, name, source, media, task, fruit, part, per_second=None, frames=
     return path
 
 
-def set_rate(folder, name, per_second):
-    """Pick a video collection's frames at a new rate per second (replacing an older every-Nth-frame setting); fetch
-    then adds the new frames and removes the ones no longer picked. ValueError for a collection of images."""
+def set_frames(folder, name, per_second, filters=None):
+    """Pick a video collection's frames at a new rate per second (replacing an older every-Nth-frame setting), and
+    turn its frame filters on or off ({"blur": False}: off is 0, on drops the 0 for the default, a tuned value stays);
+    fetch then adds the new frames and removes the ones no longer picked. None when nothing changes; ValueError for a
+    collection of images."""
     path = Path(folder) / f"{name}.yaml"
-    cfg = yaml.safe_load(path.read_text())
+    text = path.read_text()
+    cfg = yaml.safe_load(text)
     if cfg["source"].get("media") != "video":
         raise ValueError("only a video collection has a frame rate")
     cfg["source"].pop("frame_step", None)
-    cfg["source"]["frames"] = {**(cfg["source"].get("frames") or {}), "per_second": float(per_second)}  # filters kept
+    frames = cfg["source"]["frames"] = {**(cfg["source"].get("frames") or {}), "per_second": float(per_second)}
+    for key, on in (filters or {}).items():
+        if not on:
+            frames[key] = 0
+        elif frames.get(key) == 0:
+            del frames[key]
+    if yaml.safe_load(text) == cfg:
+        return None
     path.write_text(yaml.safe_dump(cfg, sort_keys=False))
     return path
 

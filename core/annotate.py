@@ -1,8 +1,12 @@
 """Annotate: run the annotator on the images not reviewed yet and add its boxes for review.
 
-A model box that mostly covers a box already there (a human's, or this model's from an earlier run) is
+Each image remembers the annotator settings that drew on it, so a run only reaches images new to these settings
+(new frames, or every todo image once the annotator's settings change). A model box that mostly covers a box already there (a human's, or this model's from an earlier run) is
 dropped, so running again, or on labelled images, only adds what is missing.
 """
+import hashlib
+import json
+
 from PIL import Image
 
 from core import config, plugins
@@ -11,8 +15,9 @@ SAME_BOX_IOU = 0.5  # above this overlap, two boxes are the same object
 
 
 def annotate(cfg):
-    """The model's boxes on every image still to review."""
-    images, boxes = draw_boxes(plugins.create("annotators", annotator_settings(cfg)), config.store(cfg))
+    """The model's boxes on every image still to review that these annotator settings have not drawn on yet."""
+    settings = annotator_settings(cfg)
+    images, boxes = draw_boxes(plugins.create("annotators", settings), config.store(cfg), signature(settings))
     print(f"annotated {images} images, {boxes} boxes added", flush=True)
 
 
@@ -22,6 +27,12 @@ def annotator_settings(cfg):
     if unknown := set(cfg["annotator"].get("prompts", {})) - set(cfg["classes"]):
         raise ValueError(f"annotator prompts {sorted(unknown)} are not in classes {cfg['classes']}")
     return {k: v for k, v in cfg["annotator"].items() if k != "confidence"}
+
+
+def signature(settings):
+    """A short name for the annotator settings, e.g. "grounding-dino:3fa2c1d0": it changes when any setting does."""
+    digest = hashlib.sha1(json.dumps(settings, sort_keys=True).encode()).hexdigest()[:8]
+    return f"{settings.get('name', 'annotator')}:{digest}"
 
 
 def iou(a, b):
@@ -46,12 +57,14 @@ def annotate_one(annotator, record):
     return len(found)
 
 
-def draw_boxes(annotator, collection, every=50):
-    """Annotate every image still "todo"; prints progress every `every` images. Returns (images, boxes added)."""
-    todo = [r for r in collection.records() if r.status == "todo"]
+def draw_boxes(annotator, collection, signed, every=50):
+    """Annotate every image still "todo" that the annotator settings signed have not drawn on; prints progress every
+    `every` images. Returns (images, boxes added)."""
+    todo = [r for r in collection.records() if r.status == "todo" and r.annotated_by != signed]
     added = 0
     for n, r in enumerate(todo, 1):
         added += annotate_one(annotator, r)
+        r.annotated_by = signed
         collection.save(r)
         if n % every == 0 or n == len(todo):
             print(f"{n}/{len(todo)} images, {added} boxes added", flush=True)

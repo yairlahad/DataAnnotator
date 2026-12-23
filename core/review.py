@@ -1,4 +1,5 @@
 """Review: which images need a human first, and recording who changed what when a human saves an image."""
+import re
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
 
@@ -65,12 +66,24 @@ def complete(record, user):
     return save(record, approved, "done", user)
 
 
-def delete(record, user, why="deleted"):
+def delete(record, user, why="deleted", **details):
     """Take the image out of review and export, keeping its record, boxes and history so it can be restored and
-    fetch does not bring it back; the history says who deleted it, when, why, and where it stood."""
-    record.history.append({**event(user, why), "was": record.status})
+    fetch does not bring it back; the history says who deleted it, when, why, and where it stood, plus any details
+    (e.g. copy_of: the id of the image it is a near-copy of)."""
+    record.history.append({**event(user, why), "was": record.status, **details})
     record.status = "deleted"
     return record
+
+
+def deletion(record):
+    """Why a deleted image was deleted, short for the image table: "Blurry", "Copy of 320" (with copy_of: the copied
+    image's id), "By hand", or any other reason's text without its details; None when not deleted."""
+    if record.status != "deleted":
+        return None
+    last = next((h for h in reversed(record.history) if "was" in h), {})
+    why = re.sub(r"^dropped: | \(.*\)$", "", last.get("event", "deleted"))
+    label = {"deleted": "By hand"}.get(why) or re.sub(r"^near-copy of frame ", "Copy of ", why)
+    return {"reason": label[:1].upper() + label[1:], **({"copy_of": last["copy_of"]} if "copy_of" in last else {})}
 
 
 def restore(record, user, why="restored"):

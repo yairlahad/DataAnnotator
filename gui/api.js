@@ -65,7 +65,7 @@ export async function open(id) {
   const current = newest("image"), rec = await api(`/images/${id}`);
   if (!current()) return;  // another image was opened meanwhile
   S.rec = rec;
-  if ((S.rec.status === "deleted") !== (S.filter === "deleted")) S.filter = S.rec.status === "deleted" ? "deleted" : "all";  // its row in view
+  if ((S.rec.status === "deleted") !== (S.filter === "deleted")) S.filter = S.rec.status === "deleted" ? "deleted" : "active";  // its row in view
   history.replaceState(null, "", `#${id}`);
   S.sel = -1; S.undo = []; S.redo = []; S.list = null;
   const img = S.img = new Image();

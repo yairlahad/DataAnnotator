@@ -9,6 +9,7 @@ from collections import Counter
 from pathlib import Path
 
 from core import config, export, review, share
+from core.filter import FILTERS
 from core.schema import from_dict, to_dict
 
 
@@ -31,21 +32,23 @@ def images_in(cfg, records):
 
 
 def row(record, confidence):
-    """One line of the image table: name, box count, doubt, review state."""
+    """One line of the image table: name, box count, doubt, review state, and why when deleted."""
     return {"id": record.id, "name": Path(record.path).name, "boxes": sum(a.status != "rejected" for a in record.annotations),
-            "doubt": round(review.doubt(record, confidence), 3), "status": record.status, "state": review.state(record)}
+            "doubt": round(review.doubt(record, confidence), 3), "status": record.status, "state": review.state(record),
+            **(review.deletion(record) or {})}
 
 
 def overview(cfg, records, full=False):
     """A collection in short, for the collections list: where its images come from, its part, its images counted, the
-    frame rates kept. full adds its menu: formats, sizes, source folders (one per source type: the folder all its
+    frame rates kept, its frame filters on or off. full adds its menu: formats, sizes, source folders (one per source type: the folder all its
     images share), editors, video length, frames picking dropped by why, segments with their start times, and every
     other meta field's values."""
     uniq = lambda xs: sorted({x for x in xs if x not in (None, "")}, key=str)
     src = lambda r: r.meta.get("source", {})
     videos = {src(r)["path"]: src(r) for r in records if "fps" in src(r)}
     short = {**info(cfg), "part": cfg.get("export", {}).get("part", ""), **review.counts(records),
-             "per_second": uniq(round(v["fps"] / v["frame_step"], 2) for v in videos.values())}
+             "per_second": uniq(round(v["fps"] / v["frame_step"], 2) for v in videos.values()),
+             "filters": {k: (cfg["source"].get("frames") or {}).get(k) != 0 for k in FILTERS}}
     if not full:
         return short
     meta = lambda r: {k: v for k, v in r.meta.items() if k != "source"}
@@ -114,9 +117,9 @@ class Backend:
         return [self.overview(name) for name in config.names(self.configs)]
 
     def choices(self):
-        """What a new collection may be: tasks (name, label, disabled), fruits, frame rates."""
+        """What a new collection may be: tasks (name, label, disabled), fruits, frame rates, frame filters (key, label)."""
         return {"tasks": [[t, t, not ok] for t, ok in config.TASKS.items()], "fruits": list(config.FRUITS),
-                "per_second": list(config.PER_SECOND)}
+                "per_second": list(config.PER_SECOND), "filters": list(FILTERS.items())}
 
     def overview(self, name):
         """One collection's line in the collections list, with its export state."""
@@ -145,10 +148,11 @@ class Backend:
         self.opened(name)[1].drop()
         config.remove(self.configs, name)
 
-    def set_rate(self, name, per_second):
-        """A video collection's config re-picking frames at per_second; ValueError for a collection of images."""
+    def set_frames(self, name, per_second, filters=None):
+        """A video collection's config re-picking frames at per_second, its frame filters on or off as filters says
+        ({"blur": False}); None when nothing changes; ValueError for a collection of images."""
         self.opened(name)
-        return config.set_rate(self.configs, name, per_second)
+        return config.set_frames(self.configs, name, per_second, filters)
 
     def export_plan(self, name, again=None):
         """How to export the collection now: its config file and the step's extra arguments; ValueError with the

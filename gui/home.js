@@ -3,7 +3,7 @@
 import { bindModals, closeModal, closeOpen, openModal } from "./modal.js";
 import { bindPaths, openCollectionMenu } from "./menu.js";
 import { $, exportLines, newest, radios, request as call } from "./state.js";
-let polling = null, rates = [];  // the list's refresh timer; the frame rates offered
+let polling = null, rates = [], FILTERS = [];  // the list's refresh timer; the frame rates and filters (key, label) offered
 const USED_FOR = { pool: "Pool", test: "Test" };  // export part -> its name on the page
 
 const STEP_WORDS = { fetch: "Bringing in the images", annotate: "The model is drawing boxes",
@@ -50,10 +50,11 @@ function showError(name) {
 
 async function load() {
   // Draw the collection list; keep refreshing it while a collection is being fetched or annotated.
-  const current = newest("list"), { collections, tasks, fruits, per_second } = await call("/collections");
+  const current = newest("list"), { collections, tasks, fruits, per_second, filters: frameFilters } = await call("/collections");
   if (!current()) return;  // a newer refresh is on its way
   shown = collections;
   rates = per_second;
+  FILTERS = frameFilters;
   if (!$("kinds").innerHTML) {
     $("kinds").innerHTML = radios("Media", "media", ["video", "images"], "video") +
       radios("Task", "task", tasks, tasks[0][0]) + radios("Fruit", "fruit", fruits, fruits[0]) +
@@ -105,13 +106,14 @@ $("newCollection").onclick = () => openModal("newModal", clearNew);
 $("cancelNew").onclick = closeNew;
 $("newForm").onsubmit = create;
 $("browse").onclick = browse;
-const FILTERS = [["blur", "Blurry"], ["copies", "Near-copy"]];  // frame filters (core/filter.py): config key, label
 
-function filters() {
-  // The New collection form's Filters section: one on/off toggle per frame filter, on by default.
+function filters(on = {}) {
+  // The Filters section of New collection and of Frames: one on/off toggle per frame filter, on unless on says off.
   return `<fieldset><legend>Filters</legend>${FILTERS.map(([key, label]) =>
-    `<label class="toggle"><span>${label}</span><input type="checkbox" name="frames.${key}" checked></label>`).join("")}</fieldset>`;
+    `<label class="toggle"><span>${label}</span><input type="checkbox" name="frames.${key}" ${on[key] === false ? "" : "checked"}></label>`).join("")}</fieldset>`;
 }
+
+const filtersOn = form => Object.fromEntries(FILTERS.map(([k]) => [k, form[`frames.${k}`].checked]));  // the form's toggles
 
 function picking(current) {
   // The frame picking choices for a video: the way frames are picked (only a fixed rate today), and the rate.
@@ -120,19 +122,20 @@ function picking(current) {
 }
 
 function openFrames(name, current) {
-  // The Frame picking dialog of one collection, its current rate chosen.
+  // The Frames dialog of one collection: its current rate chosen, its filters as they are.
+  const row = shown.find(p => p.name === name) || {};
   $("framesForm").dataset.name = name;
-  $("framesFor").textContent = `${name}: now ${current} frames per second.`;
   $("framesForm").querySelector(".picking").innerHTML = picking(current);
+  $("framesForm").querySelector(".filters").innerHTML = filters(row.filters);
   openModal("framesModal");
 }
 
 async function applyFrames(e) {
-  // Re-pick the collection's frames at the chosen rate; the list then shows it being prepared.
+  // Re-pick the collection's frames at the chosen rate and filters; the list then shows it being prepared.
   e.preventDefault();
-  const name = $("framesForm").dataset.name, rate = +$("framesForm").per_second.value;
+  const form = $("framesForm"), name = form.dataset.name, rate = +form.per_second.value;
   try {
-    await call(`/collections/${encodeURIComponent(name)}/frames`, { method: "POST", json: { per_second: rate } });
+    await call(`/collections/${encodeURIComponent(name)}/frames`, { method: "POST", json: { per_second: rate, filters: filtersOn(form) } });
   } catch (err) { alert(err.message); }
   closeModal("framesModal");
   load();

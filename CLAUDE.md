@@ -23,6 +23,8 @@ The flow is `main.py`'s commands (fetch, filter, annotate, serve, export); the G
 - One file, one concept; one function, one idea. A command lives in its own file; `main.py` only lists them.
 - A change should touch as few files as possible: never keep the same list in two places, no wrappers that add nothing.
 - `run.sh` runs every command in a container (`Dockerfile`: libraries only, the repo is mounted).
+- GUI CSS lays things out with flexbox (`display: flex`, `gap`, `align-items`), not inline-block, `vertical-align`
+  or spacing by margins.
 - No new directories without the user's agreement. Only models free for commercial use.
 
 ## Later

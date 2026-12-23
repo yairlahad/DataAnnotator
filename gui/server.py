@@ -130,11 +130,14 @@ def create_app(configs, user):
 
     @app.post("/api/collections/{name}/frames")
     def frame_rate(name: str, body: dict):
-        """Re-pick a video collection's frames at body's per_second: new frames are fetched and annotated, frames no
-        longer picked are removed."""
+        """Re-pick a video collection's frames at body's per_second, its frame filters on or off as body's filters
+        says: new frames are fetched and annotated, frames no longer picked are removed, filters run again; nothing
+        runs when the settings are as they were."""
         writable(name)
         with answered():
-            path = backend.set_rate(name, body["per_second"])
+            path = backend.set_frames(name, body["per_second"], body.get("filters"))
+        if path is None:
+            return {"collection": name, "unchanged": True}
         jobs.start(name, NEW_STEPS, path)
         return {"collection": name, "per_second": body["per_second"]}
 

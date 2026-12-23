@@ -10,6 +10,7 @@ import { restore } from "./edit.js";
 const TIPS = {
   doubt: "% of unchecked boxes the model is unsure of",
   status: "Where the image stands: new, editing, done or deleted",
+  reason: "Why the image was deleted; a copy links to the frame it repeats",
 };
 const COUNTS = {  // box review state -> name on the image panel, and what it means
   auto: ["Unchecked", "Boxes that nobody has looked at yet."],
@@ -37,7 +38,7 @@ function shortName(name) {
 const STATUS_ORDER = { new: 0, editing: 1, done: 2, deleted: 3 };
 const live = q => q.status !== "deleted";
 const SORT_KEYS = {  // table column -> the value it sorts by
-  name: q => q.name, boxes: q => q.boxes, doubt: q => q.doubt, status: q => STATUS_ORDER[q.state],
+  name: q => q.name, boxes: q => q.boxes, doubt: q => q.doubt, status: q => STATUS_ORDER[q.state], reason: q => q.reason || "",
 };
 
 export function renderPlayer() {
@@ -49,11 +50,11 @@ export function renderPlayer() {
 }
 
 export function shownImages() {
-  // The image list after the All / Todo / Done / Deleted filter and the search text, sorted by the clicked column
+  // The image list after the Active / Todo / Done / Deleted filter and the search text, sorted by the clicked column
   // if any. Deleted images show only under Deleted.
   const text = S.search.toLowerCase();
   const keep = q => S.filter === "deleted" ? !live(q)
-    : live(q) && (S.filter === "all" || (S.filter === "done") === (q.status === "done"));
+    : live(q) && (S.filter === "active" || (S.filter === "done") === (q.status === "done"));
   const rows = S.queue.filter(q => keep(q) && q.name.toLowerCase().includes(text));
   if (!S.sort) return rows;
   const key = SORT_KEYS[S.sort.col], dir = S.sort.dir;
@@ -67,27 +68,33 @@ function nextSort(col) {
 }
 
 function header(col, label, tip) {
-  // A sortable column header, with its tooltip and an arrow when sorted by it.
-  const arrow = S.sort && S.sort.col === col ? (S.sort.dir > 0 ? " &#9650;" : " &#9660;") : "";
-  return `<th data-sort="${col}" ${tip ? `data-tip="${tip}"` : ""}>${label}${tip ? " &#9432;" : ""}${arrow}</th>`;
+  // A sortable column header with its tooltip; when sorted by it, the arrow takes the (i)'s place so it still fits.
+  const arrow = S.sort && S.sort.col === col ? (S.sort.dir > 0 ? "&#9650;" : "&#9660;") : "";
+  const mark = arrow || (tip ? "&#9432;" : "");
+  return `<th data-sort="${col}" ${tip ? `data-tip="${tip}"` : ""}><div class="th">${label}${mark ? `<span class="info">${mark}</span>` : ""}</div></th>`;
 }
 
 export function renderImages() {
-  // The filter buttons with their counts, and the image table: name, boxes, doubt 0-100, status.
+  // The filter buttons with their counts, and the image table: name, boxes, doubt 0-100 (why, under Deleted), status.
   S.sameParts = sameParts(S.queue.map(q => q.name));
   const kept = S.queue.filter(live), done = kept.filter(q => q.status === "done").length;
-  const n = { all: kept.length, todo: kept.length - done, done, deleted: S.queue.length - kept.length };
-  $("filters").innerHTML = ["all", "todo", "done", "deleted"].map(f =>
+  const n = { active: kept.length, todo: kept.length - done, done, deleted: S.queue.length - kept.length };
+  $("filters").innerHTML = ["active", "todo", "done", "deleted"].map(f =>
     `<button class="${S.filter === f ? "on" : ""}" data-f="${f}">${f[0].toUpperCase() + f.slice(1)} <span>${n[f]}</span></button>`).join("");
   $("images").innerHTML = `<table><thead><tr>${header("name", "Name")}${header("boxes", "Boxes")}
-      ${header("doubt", "Doubt", TIPS.doubt)}${header("status", "Status", TIPS.status)}</tr></thead><tbody>` +
+      ${S.filter === "deleted" ? header("reason", "Reason", TIPS.reason) : header("doubt", "Doubt", TIPS.doubt)}${header("status", "Status", TIPS.status)}</tr></thead><tbody>` +
     shownImages().map(q => `<tr class="img ${S.rec && q.id === S.rec.id ? "cur" : ""}" data-id="${q.id}">
-       <td class="name" title="${stem(q.name)}">${shortName(q.name)}</td><td>${q.boxes}</td><td>${doubtCell(q.doubt)}</td>
+       <td class="name" title="${stem(q.name)}">${shortName(q.name)}</td><td>${q.boxes}</td><td>${S.filter === "deleted" ? reasonCell(q) : doubtCell(q.doubt)}</td>
        <td>${q.state === "deleted" ? `<button class="restoreRow" data-id="${q.id}" title="Back in review">Restore</button>`
          : `<span class="state ${q.state}">${q.state}</span>`}</td></tr>`).join("") +
     `</tbody></table>`;
   if (S.rec) renderPlayer();
   if (S.cfg) refreshExport();
+}
+
+function reasonCell(q) {
+  // Why a deleted image was deleted; a near-copy links to the image it repeats.
+  return q.copy_of ? `<a class="link" data-open="${q.copy_of}" title="Open the frame it repeats">${q.reason}</a>` : q.reason || "";
 }
 
 function doubtCell(d) {
@@ -106,13 +113,14 @@ export const collectionOpen = () => isOpen("collectionMenu");
 export const closeCollection = () => closeModal("collectionMenu");
 
 export function renderCurrent() {
-  // The open image: name, doubt, status, Delete and Complete (Restore when deleted), its boxes counted by review
+  // The open image: name, doubt (why, when deleted), status, Delete and Complete (Restore when deleted), its boxes counted by review
   // state (click one for the list), history.
   const r = S.rec, q = S.queue.find(x => x.id === r.id) || {}, count = st => r.annotations.filter(a => a.status === st).length;
   const name = r.path.split("/").pop();
   $("current").innerHTML = `
-    <div class="title"><span class="link name" id="findRow" title="${stem(name)}">${shortName(name)}</span><span class="grow"></span>
-      <span class="doubt" data-tip="${TIPS.doubt}">Doubt ${doubtCell(q.doubt)}</span>
+    <div class="title"><span class="link name" id="findRow" title="${stem(name)}">${shortName(name)}</span>
+      ${r.status === "deleted" ? `<span class="doubt">${reasonCell(q)}</span>`
+        : `<span class="doubt" data-tip="Doubt: ${TIPS.doubt}">${doubtCell(q.doubt)}</span>`}
       <span class="state ${q.state}" data-tip="${TIPS.status}">${q.state || ""}</span></div>
     <div class="counts">${Object.entries(COUNTS).map(([st, [label, tip]]) =>
       `<div class="count ${S.list === st ? "on" : ""}" data-st="${st}" data-tip="${tip}">
@@ -132,7 +140,15 @@ function historyList(history) {
   const day = d => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
   return `<div class="boxlist">${[...history].reverse().map(h => `<div class="histrow">
       <span>${h.by}</span><span class="muted">${day(h.day)}</span>
-      <span>${h.event || `${h.boxes} box${h.boxes === 1 ? "" : "es"}${h.completed ? ", completed" : ""}`}</span></div>`).join("")}</div>`;
+      <span>${h.event ? eventText(h) : `${h.boxes} box${h.boxes === 1 ? "" : "es"}${h.completed ? ", completed" : ""}`}</span></div>`).join("")}</div>`;
+}
+
+function eventText(h) {
+  // A whole-image event in short, its details in the tooltip ("dropped: blurry (sharpness ...)" -> "dropped: blurry");
+  // a near-copy's "frame N" links to the image it copies.
+  const short = h.event.replace(/ \(.*\)$/, "").replace("near-copy", "copy");
+  const text = h.copy_of ? short.replace(/frame \d+/, m => `<a class="link" data-open="${h.copy_of}" title="Open that image">${m}</a>`) : short;
+  return `<span class="event" title="${h.event}">${text}</span>`;
 }
 
 function boxList(status) {
@@ -155,7 +171,7 @@ function wholeImage() {
 function findRow() {
   // Scroll the image table to the open image's row (clearing filters that hide it) and flash it.
   let row = document.querySelector("#images .img.cur");
-  if (!row) { S.filter = "all"; S.search = ""; $("search").value = ""; renderImages(); row = document.querySelector("#images .img.cur"); }
+  if (!row) { S.filter = "active"; S.search = ""; $("search").value = ""; renderImages(); row = document.querySelector("#images .img.cur"); }
   row.scrollIntoView({ block: "center", behavior: "smooth" });
   row.classList.add("flash");
   setTimeout(() => row.classList.remove("flash"), 1200);
@@ -189,7 +205,9 @@ export function bindPanels() {
   // Clicks in the panels, the search box and the tooltips.
   $("current").addEventListener("click", e => {
     const count = e.target.closest(".count"), btn = e.target.closest(".restore"), row = e.target.closest(".boxrow");
-    if (e.target.closest("#findRow")) findRow();
+    const twin = e.target.closest("[data-open]");
+    if (twin) open(twin.dataset.open);
+    else if (e.target.closest("#findRow")) findRow();
     else if (e.target.closest("#historyToggle")) { S.history = !S.history; renderCurrent(); }
     else if (count) toggleList(count.dataset.st);
     else if (btn) { restore(+btn.dataset.i); wholeImage(); }
@@ -197,7 +215,9 @@ export function bindPanels() {
   });
   $("images").addEventListener("click", e => {
     const th = e.target.closest("th[data-sort]"), r = e.target.closest(".img"), back = e.target.closest(".restoreRow");
+    const twin = e.target.closest("[data-open]");
     if (back) restoreImage(back.dataset.id);
+    else if (twin) open(twin.dataset.open);
     else if (th) { S.sort = nextSort(th.dataset.sort); renderImages(); }
     else if (r) open(r.dataset.id);
   });

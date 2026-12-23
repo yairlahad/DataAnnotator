@@ -9,6 +9,7 @@
 <div id="top">
   <div id="brand">DataAnnotator</div>
   <div id="crumb"><a class="link" href="/" title="All collections">Collections</a><span class="slash">/</span><a class="link" id="collectionName" title="About this collection"></a></div>
+  <div class="spacer near"></div>  <!-- a third of the free space before the player, two thirds after it -->
   <div class="player">
     <button class="ibtn" id="first" title="First">&#x23EE;</button>
     <button class="ibtn" id="prev" title="Previous (←)">&#x25C0;</button>
@@ -18,11 +19,13 @@
   </div>
   <input type="range" id="slider" min="1" value="1">
   <span id="fname"></span>
-  <div class="spacer"></div>
+  <div class="spacer far"></div>
   <span id="locked"></span>
   <span id="saved"></span>
-  <button class="secondary" id="completeAll" title="Complete every image still in review: approve its boxes as they are">Complete all</button>
-  <button class="primary" id="export">Export</button>
+  <div id="topActions">
+    <button class="secondary" id="completeAll" title="Complete every image still in review: approve its boxes as they are">Complete all</button>
+    <button class="primary" id="export">Export</button>
+  </div>
 </div>
 
 <div id="tools">

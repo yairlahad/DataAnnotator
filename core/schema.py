@@ -42,6 +42,7 @@ class ImageRecord:
     annotations: list = field(default_factory=list)
     status: str = "todo"  # "todo" until a human marks the whole image "done"; "deleted" keeps it out of review and export
     history: list = field(default_factory=list)  # [{"by", "day", "boxes", "completed"}]: one entry per person per day, plus "event" ones (deleted, restored)
+    annotated_by: str = ""  # the annotator settings that last drew boxes on it (core/annotate.py signature); "" for none
 
 
 def to_dict(record):
