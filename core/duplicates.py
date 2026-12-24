@@ -14,10 +14,10 @@ from collections import defaultdict
 from pathlib import Path
 
 from core import meta as image_meta, share
+from core.config import PARTS
 
 INDEX = "frames.csv"  # the fruit folder's list of its frames; a recording's own frames.csv has the same name
 COLUMNS = ["md5", "collection", "recording", "frame"]
-PARTS = ("pool", "test")  # the sides of a fruit folder
 SHOWN = 5  # image names given per place in a clash's message
 
 

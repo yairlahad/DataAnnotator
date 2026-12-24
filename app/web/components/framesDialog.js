@@ -9,20 +9,13 @@ import { filters, filtersOn, picking } from "./fields.js";
 const form = () => $("framesForm");
 
 export function openFrames(p) {
-  // Open the dialog for collection p (its list entry). Images have no frame rate, so their dialog is shorter; its top
-  // stays where a video's centred one is, so the dialog does not jump between the two.
-  const video = p.media === "video", modal = $("framesModal");
+  // Open the dialog for collection p (its list entry); images have no frame rate, so their dialog is shorter.
+  const video = p.media === "video";
   form().dataset.name = p.name;
   form().querySelector(".filters").innerHTML = filters(p.filters);
-  form().querySelector(".picking").innerHTML = picking(p.per_second[0]);
-  form().querySelectorAll(".video").forEach(el => show(el, true));
-  modal.classList.remove("pinned");
+  form().querySelector(".picking").innerHTML = video ? picking(p.per_second[0]) : "";
+  form().querySelectorAll(".video").forEach(el => show(el, video));
   openModal("framesModal");
-  if (video) return;
-  modal.style.setProperty("--top", `${form().getBoundingClientRect().top}px`);
-  modal.classList.add("pinned");
-  form().querySelector(".picking").innerHTML = "";
-  form().querySelectorAll(".video").forEach(el => show(el, false));
 }
 
 export function bindFrames(applied) {

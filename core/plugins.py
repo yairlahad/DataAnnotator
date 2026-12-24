@@ -14,11 +14,15 @@ def choices(kind):
     return sorted(p.stem for p in (HERE / kind).glob("*.py") if p.stem != "__init__")
 
 
+def module(kind, name):
+    """The module of the component of this kind with this name; ValueError naming the choices when there is none."""
+    if name not in choices(kind):
+        raise ValueError(f"unknown {kind[:-1]} '{name}'; choose one of: {', '.join(choices(kind))}")
+    return import_module(f"core.{kind}.{name}")
+
+
 def create(kind, settings):
     """The component of this kind named in settings["name"], built with the rest of the settings; ValueError naming
     the choices when there is no such one."""
     settings = dict(settings)
-    name = settings.pop("name")
-    if name not in choices(kind):
-        raise ValueError(f"unknown {kind[:-1]} '{name}' in the config; choose one of: {', '.join(choices(kind))}")
-    return import_module(f"core.{kind}.{name}").create(**settings)
+    return module(kind, settings.pop("name")).create(**settings)

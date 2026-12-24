@@ -77,21 +77,34 @@ def problem(records, out, again=None):
     return share.unreachable(out)
 
 
-def export(cfg, again=None, skip_existing=False):
-    """The finished collection into its export folder, noted in the collection. Images already in the training data
-    stop it (duplicates.Clash, saying which and where), unless skip_existing: then they are left out of the export."""
+def side(cfg, part=None):
+    """The side (pool or test) the collection is exported to: the one its config fixed, else part, which its first
+    export picks; ValueError when there is neither."""
+    part = cfg["export"].get("part") or part
+    if part not in config.PARTS:
+        raise ValueError("Choose pool (trained on) or test (only for scoring models) for its first export.")
+    return part
+
+
+def export(cfg, again=None, skip_existing=False, part=None):
+    """The finished collection into its export folder, noted in the collection; a first export fixes its side (part:
+    pool or test) in its config. Images already in the training data stop it (duplicates.Clash, saying which and
+    where), unless skip_existing: then they are left out of the export."""
     e, store = cfg["export"], config.store(cfg)
     records, described = list(store.records()), store.recordings()
-    out = latest(e["out"], store.exports())
+    part = side(cfg, part)
+    out = latest(config.export_folder(e["out"], part), store.exports())
     if why := problem(records, out, again):
         raise ValueError(why)
     found = duplicates.clashes(records, out, cfg["name"], md5)
     if found and not skip_existing:
         raise duplicates.Clash(duplicates.message(records, found))
     out = build([r for r in records if r.id not in found], [plugins.create("exporters", {"name": f}) for f in e["formats"]],
-                list(cfg["classes"]), e.get("layout", ""), e.get("part", "pool"), out, again, cfg["source"],
+                list(cfg["classes"]), e.get("layout", ""), part, out, again, cfg["source"],
                 lambda group: described.get(image_meta.recording_id(group[0].meta, cfg["name"])))
     duplicates.update(out)
+    if not e.get("part"):
+        config.set_part(cfg["_file"], part)
     store.log_export({"at": datetime.now().isoformat(timespec="minutes"), "by": getpass.getuser(),
                       "how": again or "first", "to": str(out), "state": fingerprint(records),
                       **({"left_out": len(found)} if found else {})})

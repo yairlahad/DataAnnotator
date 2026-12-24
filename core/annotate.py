@@ -1,8 +1,9 @@
 """Annotate: run the annotator on the images not reviewed yet and add its boxes for review.
 
 Each image remembers the annotator settings that drew on it, so a run only reaches images new to these settings
-(new frames, or every todo image once the annotator's settings change). A model box that mostly covers a box already there (a human's, or this model's from an earlier run) is
-dropped, so running again, or on labelled images, only adds what is missing.
+(new frames, or every todo image once the annotator's settings change, e.g. its threshold in the app). A run replaces
+the model boxes nobody has checked yet; a box a person approved, edited, rejected or drew stays, and a model box that
+mostly covers one of those is dropped, so a rejected box does not come back.
 """
 import hashlib
 import json
@@ -49,11 +50,18 @@ def new_only(found, existing):
     return [f for f in found if all(iou(f.shape, e.shape) <= SAME_BOX_IOU for e in existing)]
 
 
+def unchecked_model_box(a):
+    """A box a model drew that no person has looked at yet: a new run replaces it."""
+    return a.status == "auto" and not a.made_by.startswith(("human", "import:"))
+
+
 def annotate_one(annotator, record):
-    """Add the annotator's new boxes to one record; returns how many it added."""
+    """Replace one record's unchecked model boxes with the annotator's, keeping every box a person approved, edited,
+    rejected or drew (and imported ones); returns how many it added."""
+    kept = [a for a in record.annotations if not unchecked_model_box(a)]
     with Image.open(record.path) as im:
-        found = new_only(annotator.predict(im.convert("RGB")), record.annotations)
-    record.annotations += found
+        found = new_only(annotator.predict(im.convert("RGB")), kept)
+    record.annotations = kept + found
     return len(found)
 
 

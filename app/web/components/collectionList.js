@@ -41,6 +41,7 @@ function buttons(p) {
   const name = esc(p.name);
   return p.job && p.job.running ? "" : `<div class="rowActions">
     <button class="secondary compact" data-action="frames" data-name="${name}" title="How its images are picked and filtered">Frames</button>
+    <button class="secondary compact" data-action="annotator" data-name="${name}" title="Which model draws its boxes, and its threshold">Annotator</button>
     <button class="secondary compact danger" data-action="drop" data-name="${name}" title="Delete this collection">Delete</button></div>`;
 }
 
@@ -48,7 +49,7 @@ export function renderList(collections) {
   // Draw the list, or a hint when there is no collection yet.
   $("collectionList").innerHTML = collections.length ? table(["Name", "Source", "Media", "Used for", "Progress", ""],
     collections.map(p => [esc(p.name), `<span class="src" data-action="menu" data-name="${esc(p.name)}">${esc(shortSource(p.source))}</span>`,
-      p.media, USED_FOR[p.part] || esc(p.part), progress(p), buttons(p)]),
+      p.media, USED_FOR[p.part] || `<span class="muted" title="Chosen at its first export">—</span>`, progress(p), buttons(p)]),
     (r, i) => { const p = collections[i];
       return locked(p) ? `class="running" title="Being prepared; opens when ready"` : `class="open" data-action="open" data-name="${esc(p.name)}"`; })
     : `<p class="muted">No collections yet. Press New collection to start one.</p>`;

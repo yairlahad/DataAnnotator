@@ -10,6 +10,7 @@ import { setChoices } from "../components/fields.js";
 import { renderList } from "../components/collectionList.js";
 import { bindNew, fillNew, openNew } from "../components/newCollection.js";
 import { bindFrames, openFrames } from "../components/framesDialog.js";
+import { openAnnotator } from "../components/annotatorDialog.js";
 
 const POLL_MS = 2000;  // how often the list refreshes while a collection is being prepared
 let polling = null, shown = [];  // the refresh timer; the collections as last listed
@@ -50,6 +51,7 @@ actions($("collectionList"), {
   open: el => { location.href = `/?collection=${encodeURIComponent(el.dataset.name)}`; },
   menu: el => { if (!el.closest("tr.running")) openCollectionMenu(el.dataset.name); },
   frames: el => openFrames(find(el.dataset.name)),
+  annotator: el => openAnnotator(el.dataset.name, load),
   drop: el => drop(el.dataset.name),
   details: el => details(el.dataset.name),
 });

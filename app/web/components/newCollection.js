@@ -1,11 +1,10 @@
 // The New collection form: a source (MinIO link or a folder, Browse opens the computer's folder dialog), a name, a
-// short description, its media, task, fruit and use, a video's frame picking and the image filters. On Create its images are prepared.
+// short description, its media, task and fruit, a video's frame picking and the image filters. On Create its images are prepared.
 import { $ } from "../lib/state.js";
 import { request } from "../api/client.js";
 import { closeModal, openModal } from "./modal.js";
 import { show } from "../lib/ui.js";
 import { filters, filtersOn, picking, radios } from "./fields.js";
-import { USED_FOR } from "./collectionList.js";
 
 const form = () => $("newForm");
 
@@ -13,8 +12,7 @@ export function fillNew({ tasks, fruits }) {
   // The form's choices, once the server has said what they are.
   if ($("kinds").innerHTML) return;
   $("kinds").innerHTML = radios("Media", "media", ["video", "images", ["annotated", "Annotated"]], "video") +
-    radios("Task", "task", tasks, tasks[0][0]) + radios("Fruit", "fruit", fruits, fruits[0]) +
-    radios("Used for", "part", Object.entries(USED_FOR), "pool");
+    radios("Task", "task", tasks, tasks[0][0]) + radios("Fruit", "fruit", fruits, fruits[0]);
   $("videoOnly").innerHTML = `<fieldset><legend>Frames</legend><div class="row">${picking()}</div></fieldset>`;
   $("newFilters").innerHTML = filters();
 }

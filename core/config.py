@@ -1,8 +1,8 @@
 """Collection configs: one YAML file per collection in configs/, read by every step and written by the GUI's New collection.
 
 A new collection copies configs/default.yaml (the model, its prompts, the export) and fills in only what the New collection
-form asks: its name, where the images are, what they are, the task, the fruit, and pool or test (where it is exported:
-core/export.py).
+form asks: its name, where the images are, what they are, the task and the fruit. Pool or test is picked at its first
+export and kept here from then on (core/export.py).
 """
 import re
 from pathlib import Path
@@ -23,6 +23,8 @@ TASKS = {"OD": True, "Segmentation": False}  # the share's task folders New coll
 PER_SECOND = (3, 1, 0.5)  # the frame rates New collection offers, frames kept per second of video
 DEFAULT_PER_SECOND = 0.5  # the one chosen unless the person picks another
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")  # a collection name that is safe as a file name
+PARTS = ("pool", "test")  # the sides of the training data an export goes to: trained on, or only for scoring models
+PART = "{part}"  # a new collection's export folder holds this until its first export picks the side (set_part)
 
 
 def load(path):
@@ -44,10 +46,11 @@ def names(folder):
     return sorted(p.stem for p in Path(folder).glob("*.yaml") if p.stem != TEMPLATE)
 
 
-def new(folder, name, source, media, task, fruit, part, per_second=None, filters=None, description=""):
+def new(folder, name, source, media, task, fruit, per_second=None, filters=None, description=""):
     """Write the config of a new collection from the template and return its path; per_second is the frame rate kept
-    from a video, filters the image filters on or off ({"blur": False}), description a line on what its images are. ValueError for a bad name, a name already
-    taken, or an unknown task or fruit."""
+    from a video, filters the image filters on or off ({"blur": False}), description a line on what its images are.
+    Pool or test is left to its first export. ValueError for a bad name, a name already taken, or an unknown task or
+    fruit."""
     path = Path(folder) / f"{name}.yaml"
     if not NAME.match(name):
         raise ValueError("a collection name has letters, digits, _ . - only")
@@ -73,10 +76,23 @@ def new(folder, name, source, media, task, fruit, part, per_second=None, filters
     switch_filters(cfg, filters)
     cfg["annotator"]["prompts"] = {label: {"prompt": label, "threshold": threshold}}
     # The fruit folder's README: frame + YOLO .txt + metadata.json per video folder (core/meta.py names it)
-    cfg["export"].update(out=f"{share.DATA_ROOT}/{task}/{fruit}/{part}/{name}", part=part, formats=["yolo"],
-                         layout="{video}")
+    cfg["export"].update(out=f"{share.DATA_ROOT}/{task}/{fruit}/{PART}/{name}", formats=["yolo"], layout="{video}")
+    cfg["export"].pop("part", None)
     path.write_text(yaml.safe_dump(cfg, sort_keys=False))
     return path
+
+
+def export_folder(out, part):
+    """An export folder on the side part (pool or test): out with its side filled in when it is not fixed yet."""
+    return str(out).replace(PART, part)
+
+
+def set_part(path, part):
+    """Fix the collection's side at its first export: its export folder and part in its config, kept from then on (a
+    recording never moves between pool and test)."""
+    cfg = yaml.safe_load(Path(path).read_text())
+    cfg["export"].update(out=export_folder(cfg["export"]["out"], part), part=part)
+    Path(path).write_text(yaml.safe_dump(cfg, sort_keys=False))
 
 
 def set_prepare(folder, name, per_second=None, filters=None):
@@ -95,6 +111,19 @@ def set_prepare(folder, name, per_second=None, filters=None):
     changed = [part for part, now, was in (("rate", cfg["source"], old["source"]), ("filters", cfg.get("filters"), old.get("filters")))
                if now != was]
     if changed:
+        path.write_text(yaml.safe_dump(cfg, sort_keys=False))
+    return path, changed
+
+
+def set_section(folder, name, key, change):
+    """Replace section key of a collection's config with change(cfg) (cfg: the file as written). Returns the config's
+    path and whether anything changed."""
+    path = Path(folder) / f"{name}.yaml"
+    cfg = yaml.safe_load(path.read_text())
+    new = change(cfg)
+    changed = new != cfg.get(key)
+    if changed:
+        cfg[key] = new
         path.write_text(yaml.safe_dump(cfg, sort_keys=False))
     return path, changed
 

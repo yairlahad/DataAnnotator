@@ -37,11 +37,24 @@ async function follow(again) {
   else if (S.cfg.exported) dialog({ title: "Exported", text: `To ${S.cfg.export_to}`, cancel: null });
 }
 
+let chosen = "";  // the side picked for a first export, kept for its retries (the config fixes it once it is done)
+
+async function side() {
+  // Pool or test: the collection's own once fixed, else the one picked for this export, else asked now ("" if not).
+  if (S.cfg.part || chosen) return S.cfg.part || chosen;
+  chosen = await dialog({ title: "Pool or test?", text: `Where in the training data it goes, for good: ${S.cfg.export_to}`,
+    choices: [{ value: "pool", label: "Pool", note: "Models are trained on it.", primary: true },
+              { value: "test", label: "Test", note: "Only for scoring models, never trained on." }] }) || "";
+  return chosen;
+}
+
 async function run(again, skipExisting = false) {
   // Start the export (again: "replace" for an exported collection; skipExisting: leave out images already in the
   // training data), then follow it.
+  const part = await side();
+  if (!part) return;
   try {
-    await api("/export", { method: "POST", json: { ...(again ? { again } : {}), ...(skipExisting ? { skip_existing: true } : {}) } });
+    await api("/export", { method: "POST", json: { part, ...(again ? { again } : {}), ...(skipExisting ? { skip_existing: true } : {}) } });
     S.cfg.job = { step: "export", running: true, line: "" };
     refreshExport();
     setTimeout(() => follow(again), 300);
@@ -63,6 +76,7 @@ async function startExport() {
     return;
   }
   const n = S.queue.filter(q => q.status === "done").length;
+  if (!S.cfg.part) return run();  // a first export asks pool or test, which says where it goes
   if (!await dialog({ title: `Export ${n.toLocaleString()} images?`, text: `With their boxes, to ${S.cfg.export_to}. You can export again later.`, ok: "Export" })) return;
   run();
 }

@@ -124,7 +124,9 @@ canvas { display: block; width: 100%; height: 100%; }
 #tip { position: fixed; white-space: nowrap; padding: 6px 9px; border-radius: 4px; background: #262626; color: #fff;
        font-size: 12px; line-height: 1.5; pointer-events: none; z-index: 20; box-shadow: 0 3px 10px #0003; }
 .muted { color: #8c8c8c; }
-.modal { position: fixed; inset: 0; background: #0006; display: none; align-items: center; justify-content: center; z-index: 9; }
+/* a dialog's top stays put and it grows downward, so a section shown or hidden (e.g. a video's frames) never moves it */
+.modal { position: fixed; inset: 0; background: #0006; display: none; align-items: flex-start; justify-content: center;
+  padding-top: 10vh; overflow-y: auto; z-index: 9; }
 .modal.on { display: flex; }
 .card { position: relative; background: #fff; border-radius: 8px; padding: 20px 24px; width: 520px; box-shadow: 0 6px 24px #0003; }
 .card h2 { margin: 0 0 12px; font-size: 16px; }
@@ -211,9 +213,8 @@ body.home #top { height: 48px; padding-right: var(--edge); }  /* no side panel h
 #collectionList td:last-child { width: 1%; white-space: nowrap; }
 .rowActions { display: flex; gap: 6px; visibility: hidden; }  /* a collection's Frames / Delete, on hover */
 tr:hover .rowActions { visibility: visible; }
-.rowActions button { width: 60px; padding: 0; }
+.rowActions button { min-width: 60px; padding: 0 8px; }
 .failed { color: #d9363e; }
-#framesModal.pinned { align-items: flex-start; padding-top: var(--top); }  /* images: the top where a video's dialog is */
 
 /* forms in a dialog (New collection, Frames): rows of fields, option groups in fieldsets, buttons at the end */
 .form { display: flex; flex-direction: column; gap: 12px; }

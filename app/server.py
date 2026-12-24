@@ -77,11 +77,11 @@ def create_app(configs, user):
 
     @app.post("/api/collections")
     def new_collection(body: dict):
-        """A new collection from the New collection form (name, source, media, task, fruit, part, per_second for a
-        video, filters on or off, an optional description); its images are then fetched, filtered and annotated in the background."""
+        """A new collection from the New collection form (name, source, media, task, fruit, per_second for a video,
+        filters on or off, an optional description); its images are then fetched, filtered and annotated in the background."""
         with answered():
             path = backend.create(body["name"].strip(), body["source"].strip(), body["media"], body["task"],
-                                  body["fruit"], body["part"], body.get("per_second"), body.get("filters"),
+                                  body["fruit"], body.get("per_second"), body.get("filters"),
                                   body.get("description", "").strip())
         jobs.start(path.stem, NEW_STEPS, path)
         return {"created": path.stem}
@@ -108,11 +108,12 @@ def create_app(configs, user):
     @app.post("/api/collections/{name}/export")
     def export_collection(name: str, body: dict | None = None):
         """Export the finished collection in the background (the same step as make export); an exported one again
-        only with body's again: "replace"; body's skip_existing leaves out images already in the training data. 400
-        while an image is still in review."""
+        only with body's again: "replace"; body's skip_existing leaves out images already in the training data; body's
+        part (pool or test) is needed by a first export. 400 while an image is still in review."""
         writable(name)
+        body = body or {}
         with answered():
-            cfg_file, args = backend.export_plan(name, (body or {}).get("again"), bool((body or {}).get("skip_existing")))
+            cfg_file, args = backend.export_plan(name, body.get("again"), bool(body.get("skip_existing")), body.get("part"))
         jobs.start(name, ["export"], cfg_file, args)
         return {"collection": name, "job": jobs.state(name)}
 
@@ -133,6 +134,23 @@ def create_app(configs, user):
             path, changed = backend.set_prepare(name, body.get("per_second"), body.get("filters"))
         if changed:
             jobs.start(name, NEW_STEPS if "rate" in changed else ["filter"], path)
+        return {"collection": name, "changed": changed}
+
+    @app.get("/api/collections/{name}/annotator")
+    def annotator(name: str):
+        """The collection's annotator, its tunable values and the annotators it may pick."""
+        with answered():
+            return backend.annotator(name)
+
+    @app.post("/api/collections/{name}/annotator")
+    def annotator_settings(name: str, body: dict):
+        """Change the collection's annotator (body's annotator) and its tunable settings (body's values); when anything
+        changed, the annotator runs again on the images still in review."""
+        writable(name)
+        with answered():
+            path, changed = backend.set_annotator(name, body["annotator"], body.get("values") or {})
+        if changed:
+            jobs.start(name, ["annotate"], path)
         return {"collection": name, "changed": changed}
 
     @app.get("/api/collections/{name}/images")

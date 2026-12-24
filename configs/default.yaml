@@ -63,7 +63,7 @@ annotator:
 export:
   out: exports/example            # a new folder; New collection sets it under DATA_ROOT
   formats: [yolo]                 # yolo | coco
-  part: pool                      # dataset split the images go to (pool: not split yet; test: never trained on)
+  # part: pool | test             # set by the first export (pool: trained on; test: only for scoring models)
   layout: "{video}"               # one folder per video; images that are no video frames: one folder (core/meta.py)
 
 # user: someone                   # who reviews, as the history shows it; default: the computer's login name
