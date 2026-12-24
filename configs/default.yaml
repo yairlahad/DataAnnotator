@@ -40,7 +40,7 @@ source:
 #   lookups: {country: {from: company, values: {LDC: brazil}}}   # meta found from another field
 # An annotated dataset to fix instead:
 #   path: /data/oranges_coco
-#   annotations: coco              # yolo | coco | cvat_xml
+#   annotations: auto              # auto (found from the files: New collection's Annotated) | yolo | coco | cvat_xml
 #   imported: auto                 # auto: check its boxes in review; accepted: trust them
 
 # The labels of this collection, in export order (class 0, 1, ...). The GUI and export use them.
@@ -59,7 +59,7 @@ annotator:
     orange: {prompt: orange, threshold: 0.2}   # 0.35 misses small fruit; 0.15 adds leaves
 
 # Where the finished collection goes (used by export). New collections are exported into the company's training
-# data: <DATA_ROOT>/<task>/<fruit>/<pool|test>/<collection> (core/export.py); exporting again makes <collection>_v2 ...
+# data: <DATA_ROOT>/<task>/<fruit>/<pool|test>/<collection> (core/export.py); exporting again replaces it.
 export:
   out: exports/example            # a new folder; New collection sets it under DATA_ROOT
   formats: [yolo]                 # yolo | coco

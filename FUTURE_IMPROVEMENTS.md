@@ -14,15 +14,14 @@ Run the model again from the GUI on one image, a chosen set of images, or a zoom
 model missed at full size). New boxes join as unchecked; boxes already reviewed stay as they are.
 
 ## 3. No image twice in the training data
-The share's rule: every frame is there once, and one recording's frames are never on two sides (pool and test).
-Export checks neither yet, and it already happened: nicola_night_check (256 images of
-training_data/OD_datasets/oranges/nicola_night_dataset/train) duplicates part of pool/nicola.
-- Where the facts are: every recording folder has a `frames.csv` with each frame's md5 (the OD collections built on
-  2026-12-07 keep their old path there too).
-- Plan: before writing, export computes its images' md5s and reads every `frames.csv` under the fruit's `pool/` and
-  `test/` (its own earlier export aside); it stops or warns (to decide) on a match, naming where. If that read gets
-  slow (about 600 KB per 10k-frame recording), keep one generated md5 list per fruit as a cache.
-- Then reconsider "Export as a new folder": it always copies the same images again.
+Built (core/duplicates.py): export stops on an image (md5) or recording already in another collection of the fruit
+folder, and can export without them; the fruit folder's `frames.csv` lists every frame, kept up to date by export.
+"Export as a new folder" is gone. Left:
+- Repair the fruit `frames.csv` when it is wrong (a hand copy or delete on the share, two exports at once): a command
+  that rebuilds it from the recordings' own `frames.csv`. Until then: delete it, the next export rebuilds it.
+- Say it in the share's README (needs Noam's OK).
+- The overlap made before the check: nicola_night_check's 256 images are also in pool/nicola; decide which keeps them.
+- md5 finds exact copies only; a perceptual hash could warn about near-copies of images that are no video frames.
 
 ## 4. Segmentation
 New collection shows the Segmentation task greyed out: it needs an annotator that draws masks (a second

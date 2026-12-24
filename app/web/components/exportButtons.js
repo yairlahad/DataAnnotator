@@ -6,6 +6,7 @@ import { dialog } from "./dialog.js";
 import { failed } from "../lib/ui.js";
 
 const POLL_MS = 2000;  // how often a running export is checked
+const CLASH = "already in the training data";  // how an export stopped by images already there starts its reason (core/duplicates.py)
 const finished = q => q.status === "done" || q.status === "deleted";
 
 export function refreshExport() {
@@ -23,32 +24,42 @@ export function refreshExport() {
   lock(job && job.running ? `${exporting ? "Exporting" : `${job.step} running`}, editing paused` : "");
 }
 
-async function follow() {
-  // Check the export until it ends, then show the result.
+async function follow(again) {
+  // Check the export until it ends, then show the result. Stopped by images already in the training data, it offers
+  // to export without them (again: how it was started, kept for that second try).
   S.cfg = await api("/config");
   refreshExport();
-  if (S.cfg.job && S.cfg.job.running) return setTimeout(follow, POLL_MS);
-  if (S.cfg.job && S.cfg.job.error) dialog({ title: "Export failed", detail: S.cfg.job.error.replace(/^\w+ stopped: /m, ""), cancel: null });
+  if (S.cfg.job && S.cfg.job.running) return setTimeout(() => follow(again), POLL_MS);
+  const error = S.cfg.job && S.cfg.job.error && S.cfg.job.error.replace(/^\w+ stopped: /m, "");
+  if (error && error.includes(CLASH)) {
+    if (await dialog({ title: "Export stopped", detail: error, ok: "Export without them" })) run(again || (S.cfg.exported ? "replace" : undefined), true);
+  } else if (error) dialog({ title: "Export failed", detail: error, cancel: null });
   else if (S.cfg.exported) dialog({ title: "Exported", text: `To ${S.cfg.export_to}`, cancel: null });
 }
 
-async function run(again) {
-  // Start the export (again: "new" or "replace" for an exported collection), then follow it.
+async function run(again, skipExisting = false) {
+  // Start the export (again: "replace" for an exported collection; skipExisting: leave out images already in the
+  // training data), then follow it.
   try {
-    await api("/export", { method: "POST", json: again ? { again } : {} });
+    await api("/export", { method: "POST", json: { ...(again ? { again } : {}), ...(skipExisting ? { skip_existing: true } : {}) } });
     S.cfg.job = { step: "export", running: true, line: "" };
     refreshExport();
-    setTimeout(follow, 300);
-  } catch (err) { failed("Could not export", err); }
+    setTimeout(() => follow(again), 300);
+  } catch (err) {
+    // Its folder is already there though this collection never exported it (e.g. fetched back from the share to rework).
+    if (!again && err.message.includes("already exported")) {
+      if (await dialog({ title: "Replace it?", text: err.message, ok: "Replace it" })) run("replace", skipExisting);
+      return;
+    }
+    failed("Could not export", err);
+  }
 }
 
 async function startExport() {
-  // First export after a confirm; an exported collection asks how to export it again.
+  // First export after a confirm; an exported collection is exported again by replacing its folder.
   if (S.cfg.exported) {
-    const again = await dialog({ title: "Export again", text: `Already exported to ${S.cfg.export_to}\nLast: ${exportLines(S.cfg.exports).at(-1)}`,
-      choices: [{ value: "replace", label: "Replace it", note: "Update the same folder with only what changed.", primary: true },
-                { value: "new", label: "Export as a new folder", note: "Keeps the old one, so the images are there twice." }] });
-    if (again) run(again);
+    if (await dialog({ title: "Export again", text: `Already exported to ${S.cfg.export_to}\nLast: ${exportLines(S.cfg.exports).at(-1)}\n`
+        + "Its folder is updated with only what changed.", ok: "Replace it" })) run("replace");
     return;
   }
   const n = S.queue.filter(q => q.status === "done").length;

@@ -9,6 +9,7 @@ One file per command, each with its function that takes a collection's config (m
 review.py: for the GUI, which images need a person first, and who changed what.
 backend.py: everything a GUI asks of the collections, as plain dicts; the GUI's server only routes to it.
 config.py: reads collection configs, and writes them for the GUI (a new collection, a new frame rate).
+duplicates.py: export's check that no image or recording goes into the training data twice.
 share.py: the company's training data share (DATA_ROOT): reachable or not, how places on it are named.
 
 Swappable parts, each picked by name in the config (plugins.py):

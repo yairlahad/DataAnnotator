@@ -5,9 +5,15 @@ from dataio.formats import IMAGE_EXTS, find_image
 from dataio.items import Annotation
 
 SUFFIXES = IMAGE_EXTS | {".xml"}
+FILE = "annotations.xml"
 
 
-def read(root, file="annotations.xml"):
+def found(root):
+    """True when the folder holds a CVAT export."""
+    return (root / FILE).is_file()
+
+
+def read(root, file=FILE):
     """Every image the XML lists, with its boxes."""
     for img in ET.parse(root / file).getroot().iter("image"):
         image = find_image(root, img.get("name"))

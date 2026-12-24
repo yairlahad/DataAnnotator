@@ -12,7 +12,7 @@ const form = () => $("newForm");
 export function fillNew({ tasks, fruits }) {
   // The form's choices, once the server has said what they are.
   if ($("kinds").innerHTML) return;
-  $("kinds").innerHTML = radios("Media", "media", ["video", "images"], "video") +
+  $("kinds").innerHTML = radios("Media", "media", ["video", "images", ["annotated", "Annotated"]], "video") +
     radios("Task", "task", tasks, tasks[0][0]) + radios("Fruit", "fruit", fruits, fruits[0]) +
     radios("Used for", "part", Object.entries(USED_FOR), "pool");
   $("videoOnly").innerHTML = `<fieldset><legend>Frames</legend><div class="row">${picking()}</div></fieldset>`;

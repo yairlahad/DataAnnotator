@@ -6,9 +6,15 @@ from dataio.formats import IMAGE_EXTS, find_image
 from dataio.items import Annotation
 
 SUFFIXES = IMAGE_EXTS | {".json"}
+FILE = "annotations.json"
 
 
-def read(root, file="annotations.json"):
+def found(root):
+    """True when the folder holds a COCO dataset."""
+    return (root / FILE).is_file()
+
+
+def read(root, file=FILE):
     """Every image the JSON lists, with its boxes."""
     doc = json.loads((root / file).read_text())
     names = {c["id"]: c["name"] for c in doc["categories"]}

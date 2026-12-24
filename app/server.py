@@ -108,10 +108,11 @@ def create_app(configs, user):
     @app.post("/api/collections/{name}/export")
     def export_collection(name: str, body: dict | None = None):
         """Export the finished collection in the background (the same step as make export); an exported one again
-        only with body's again: "new" (a folder beside it) or "replace". 400 while an image is still in review."""
+        only with body's again: "replace"; body's skip_existing leaves out images already in the training data. 400
+        while an image is still in review."""
         writable(name)
         with answered():
-            cfg_file, args = backend.export_plan(name, (body or {}).get("again"))
+            cfg_file, args = backend.export_plan(name, (body or {}).get("again"), bool((body or {}).get("skip_existing")))
         jobs.start(name, ["export"], cfg_file, args)
         return {"collection": name, "job": jobs.state(name)}
 

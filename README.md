@@ -62,4 +62,5 @@ The model uses the GPU when one is reachable, else the CPU.
 - **Export**: goes to `<DATA_ROOT>/<task>/<fruit>/<pool|test>/<collection>/<recording>/`, laid out as the README.md
   there describes: a `collection.json` and `recordings.csv` for the collection, a `recording.json` and `frames.csv`
   in each recording's folder. While it runs the collection can be viewed but not changed. Each export is noted in
-  `collections/<collection>/exports.jsonl`.
+  `collections/<collection>/exports.jsonl`. An image or recording already in another collection of the fruit folder
+  stops the export, naming them; **Export without them** leaves them out ([core/duplicates.py](core/duplicates.py)).

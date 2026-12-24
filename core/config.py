@@ -10,11 +10,14 @@ from pathlib import Path
 import yaml
 
 from core import plugins, share
+from dataio.formats import AUTO
 
 FOLDER = Path(__file__).resolve().parent.parent / "configs"  # every collection's config; the GUI writes new ones here
 TEMPLATE = "default"  # the config every new collection starts from; not a collection itself
 FRUITS = {"oranges": "orange", "apples": "apple"}  # fruit -> the class its boxes get and the prompt the model looks for
 FLIGHT_VIDEO = {"include": "*_C.avi"}  # company flights: only the colour video (_D is depth)
+ANNOTATED = "annotated"  # New collection's media for images that come with boxes (e.g. a collection of the training
+# data share, to rework): their format (COCO, CVAT, YOLO) is found from the files; their boxes come in to be checked
 TASKS = {"OD": True, "Segmentation": False}  # the share's task folders New collection offers -> can be picked yet
 # (Segmentation waits for a mask annotator)
 PER_SECOND = (3, 1, 0.5)  # the frame rates New collection offers, frames kept per second of video
@@ -60,7 +63,9 @@ def new(folder, name, source, media, task, fruit, part, per_second=None, filters
     threshold = next(iter(cfg["annotator"]["prompts"].values())).get("threshold")
     cfg.update(name=name, classes=[label])
     cfg["collection"]["path"] = f"collections/{name}"
-    cfg["source"] = {"path": source, "media": media, "cache": cfg["source"].get("cache", "./cache"),
+    cfg["source"] = {"path": source, "media": "images" if media == ANNOTATED else media,
+                     "cache": cfg["source"].get("cache", "./cache"),
+                     **({"annotations": AUTO} if media == ANNOTATED else {}),
                      **(FLIGHT_VIDEO if media == "video" else {}), "meta": {"fruit": fruit},
                      **({"description": description} if description else {})}
     if media == "video":

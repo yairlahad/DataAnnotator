@@ -10,12 +10,16 @@ from dataio.items import Annotation, SourceImage
 
 
 def read(path, media="images", annotations=None, cache="cache", include="*", **settings):
-    """Every image at path as a SourceImage; annotations names an annotated format, else media says the raw kind.
+    """Every image at path as a SourceImage; annotations names an annotated format ("auto": found from the files),
+    else media says the raw kind.
     include keeps only raw files whose name matches it, e.g. "*_C.avi" for a flight's colour video."""
     if annotations and include != "*":
         raise ValueError("include filters raw media only; an annotated dataset is read whole")
-    fmt = formats.pick(annotations or media)
-    place = sources.open(path, cache, lambda name: formats.wanted(name, fmt.SUFFIXES, include))
+    auto = annotations == formats.AUTO
+    fmt = None if auto else formats.pick(annotations or media)
+    suffixes = formats.any_suffixes() if auto else fmt.SUFFIXES
+    place = sources.open(path, cache, lambda name: formats.wanted(name, suffixes, include))
+    fmt = formats.detect(place.root) if auto else fmt
     if not annotations:
         settings["include"] = include
     if getattr(fmt, "USES_CACHE", False):

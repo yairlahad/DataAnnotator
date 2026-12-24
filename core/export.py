@@ -11,15 +11,17 @@ New collections are exported into the company's data root, <DATA_ROOT>/<task>/<f
 The layout is a path template over an image's metadata
 plus the export's part (the dataset split, e.g. pool), e.g. "{video}".
 
-A first export writes a new folder. A collection already exported is exported again only when asked: "new" into the
-next free folder beside it, or "replace", which updates the old folder in place with only what changed (images are
-never changed, so only missing ones are copied; label files and the json files are compared; deleted images go).
+A first export writes a new folder. A collection already exported is exported again only when asked, replacing its
+folder in place with only what changed (images are never changed, so only missing ones are copied; label files and
+the json files are compared; deleted images go). There is no second copy beside it: each frame is in the data once.
+
+Before writing, images already in the fruit folder stop the export (core/duplicates.py); skip_existing leaves them
+out instead. After it, the fruit folder's frames.csv is brought up to date.
 """
 import csv
 import getpass
 import hashlib
 import json
-import re
 import shutil
 import tempfile
 from collections import defaultdict
@@ -27,15 +29,15 @@ from dataclasses import astuple
 from datetime import datetime
 from pathlib import Path
 
-from core import config, meta as image_meta, plugins, share
+from core import config, duplicates, meta as image_meta, plugins, share
 from core.review import unfinished
 
 COLLECTION_FILE, RECORDINGS_FILE = "collection.json", "recordings.csv"
-RECORDING_FILE, FRAMES_FILE = "recording.json", "frames.csv"
+RECORDING_FILE, FRAMES_FILE = image_meta.RECORDING_FILE, "frames.csv"
 RECORDINGS_COLUMNS = ["recording", "company", "site", "field", "date", "drone", "flight", "segment", "frames", "boxes",
                       "tags"]  # the overview's columns, read from each recording.json
 EXPORTED = ("accepted", "edited")  # box review states that go out: approved or adjusted by a person
-AGAIN = ("new", "replace")  # how an exported collection is exported again
+AGAIN = ("replace",)  # how an exported collection is exported again
 
 
 def latest(out, exports):
@@ -71,49 +73,41 @@ def problem(records, out, again=None):
     if left := unfinished(records):
         return f"{len(left)} images are not done yet: complete them first."
     if is_exported(out) and again not in AGAIN:
-        return f"It is already exported to {share.where(out)}; export it again as a new folder or replacing that one."
+        return f"It is already exported to {share.where(out)}; export it again replacing that one."
     return share.unreachable(out)
 
 
-def next_version(out):
-    """The first free folder beside an export, for exporting it again apart: <collection>_v2, _v3, ... counted from
-    the collection's first folder, whichever version out is."""
-    base = re.sub(r"_v\d+$", "", str(out))
-    n = 2
-    while Path(f"{base}_v{n}").exists():
-        n += 1
-    return Path(f"{base}_v{n}")
-
-
-def target(out, again):
-    """The folder an export goes to: out itself (first time, or replacing), else beside it."""
-    out = Path(out)
-    return next_version(out) if out.exists() and again == "new" else out
-
-
-def export(cfg, again=None):
-    """The finished collection into its export folder (beside the last one when exported again apart), noted in the
-    collection."""
+def export(cfg, again=None, skip_existing=False):
+    """The finished collection into its export folder, noted in the collection. Images already in the training data
+    stop it (duplicates.Clash, saying which and where), unless skip_existing: then they are left out of the export."""
     e, store = cfg["export"], config.store(cfg)
     records, described = list(store.records()), store.recordings()
-    out = build(records, [plugins.create("exporters", {"name": f}) for f in e["formats"]], list(cfg["classes"]),
-                e.get("layout", ""), e.get("part", "pool"), latest(e["out"], store.exports()), again, cfg["source"],
+    out = latest(e["out"], store.exports())
+    if why := problem(records, out, again):
+        raise ValueError(why)
+    found = duplicates.clashes(records, out, cfg["name"], md5)
+    if found and not skip_existing:
+        raise duplicates.Clash(duplicates.message(records, found))
+    out = build([r for r in records if r.id not in found], [plugins.create("exporters", {"name": f}) for f in e["formats"]],
+                list(cfg["classes"]), e.get("layout", ""), e.get("part", "pool"), out, again, cfg["source"],
                 lambda group: described.get(image_meta.recording_id(group[0].meta, cfg["name"])))
+    duplicates.update(out)
     store.log_export({"at": datetime.now().isoformat(timespec="minutes"), "by": getpass.getuser(),
-                      "how": again or "first", "to": str(out), "state": fingerprint(records)})
-    print(f"exported to {share.where(out)}", flush=True)
+                      "how": again or "first", "to": str(out), "state": fingerprint(records),
+                      **({"left_out": len(found)} if found else {})})
+    print(f"exported to {share.where(out)}" + (f", {len(found)} images already in the training data left out" if found else ""),
+          flush=True)
 
 
 def build(records, exporters, classes, layout, part, out, again=None, source=None, described=None):
-    """Export the finished collection and return the folder it went to (beside out for again="new"); ValueError
-    with the reason, in words for a person, when it cannot. source: the collection's source settings (its links and
+    """Export the finished collection into out and return it; ValueError with the reason, in words for a person, when it cannot. source: the collection's source settings (its links and
     the cache where fetch keeps the flights' side files); described: a folder's images -> their recording.json kept
     by fetch (None: made from the images' meta now)."""
     source = source or {}
     records = list(records)
     if why := problem(records, out, again):
         raise ValueError(why)
-    new = target(out, again)
+    new = Path(out)
     try:
         if new.exists():
             update(records, exporters, classes, layout, part, new, source, described)

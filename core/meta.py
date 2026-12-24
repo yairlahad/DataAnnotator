@@ -11,6 +11,7 @@ Images from MinIO follow the company's flight folders, so for them the three def
 """
 import json
 import re
+from functools import lru_cache
 from pathlib import Path
 
 # How the company stores flights on MinIO, e.g. LDC/Monte.Belo.Farm/Orange.Valencia.415/2026-10-27/mpu-602/r433/3/10/
@@ -23,6 +24,7 @@ MINIO_LOOKUPS = {"country": {"from": "company", "values": COUNTRIES}}
 # X for a part not known. The file name already carries vid_<YYMMDD>_<HHMMSS>, after it the channel (_C colour).
 # Images that are no video frames are one folder per collection, X_X_X_<collection> (never split, same README).
 VIDEO_PARTS = ("drone", "flight", "segment")
+RECORDING_FILE = "recording.json"  # the share's description of a recording, in its folder (core/export.py writes it)
 
 
 def path_fields(template, path, sep="/"):
@@ -60,8 +62,25 @@ def of(source, meta=None, path_meta=None, lookups=None, name_meta=None, collecti
     if "fps" in source:
         fields.setdefault("video", video_name(fields, stem))
     elif collection:
-        fields.setdefault("video", recording_id(fields, collection))
+        fields.setdefault("video", recorded_in(path) or recording_id(fields, collection))
     return {**fields, **looked_up(fields, lookups), "source": source}
+
+
+@lru_cache(maxsize=None)
+def recorded_in(path):
+    """The recording a file of the training data share is in: its folder's name when the folder holds a
+    recording.json (a collection fetched back from the share keeps its recordings), else ""."""
+    folder = Path(path).parent
+    return folder.name if path and (folder / RECORDING_FILE).is_file() else ""
+
+
+def shared_recording(source):
+    """A recording's description as the share's recording.json gives it, for a frame fetched back from the share (its
+    counts left out: export counts again); None for any other image."""
+    if source.get("type") != "local" or not recorded_in(source.get("path", "")):
+        return None
+    info = json.loads((Path(source["path"]).parent / RECORDING_FILE).read_text())
+    return {k: v for k, v in info.items() if k not in ("frames", "boxes")}
 
 
 def recording_id(meta, collection):
@@ -127,6 +146,8 @@ def recording(metas, cache):
     as recording.json; the collection menu shows it. duration_s: the whole video's length in seconds; flight_zone: the
     zone of the field its drone flew."""
     meta, src = metas[0], metas[0].get("source", {})
+    if (shared := shared_recording(src)) is not None:
+        return shared
     time = meta.get("time") or ""
     where = src.get("path", "") if "fps" in src else str(Path(src.get("path", "")).parent)  # its video, or its folder
     return {**{k: v for k, v in meta.items() if k not in ("source", "video", "fruit", "time")},

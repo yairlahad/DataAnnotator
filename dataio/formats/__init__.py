@@ -13,11 +13,26 @@ from pathlib import Path
 from PIL import Image
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp"}
+ANNOTATED = ("coco", "cvat_xml", "yolo")  # the annotated formats, in the order detect tries them
+AUTO = "auto"  # an annotations setting that lets detect pick the format from the files
 
 
 def pick(name):
     """The format module of this name."""
     return import_module(f"dataio.formats.{name}")
+
+
+def detect(root):
+    """The annotated format of a folder: the first whose found() sees its files; ValueError when none does."""
+    for name in ANNOTATED:
+        if pick(name).found(root):
+            return pick(name)
+    raise ValueError(f"no boxes found in {root}: expected a COCO annotations.json, a CVAT annotations.xml or YOLO .txt files")
+
+
+def any_suffixes():
+    """The file types any annotated format needs, for a source read before its format is known."""
+    return set().union(*(pick(n).SUFFIXES for n in ANNOTATED))
 
 
 def wanted(name, suffixes, include="*"):

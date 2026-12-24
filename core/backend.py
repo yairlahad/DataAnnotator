@@ -166,14 +166,15 @@ class Backend:
         self.opened(name)
         return config.set_prepare(self.configs, name, per_second, filters)
 
-    def export_plan(self, name, again=None):
-        """How to export the collection now: its config file and the step's extra arguments; ValueError with the
-        reason when it cannot be exported."""
+    def export_plan(self, name, again=None, skip_existing=False):
+        """How to export the collection now: its config file and the step's extra arguments (skip_existing: leave out
+        images already in the training data); ValueError with the reason when it cannot be exported."""
         cfg, store = self.opened(name)
         out = export.latest(cfg["export"]["out"], store.exports())
         if why := export.problem(store.records(), out, again):
             raise ValueError(why)
-        return cfg["_file"], ["--again", again] if export.is_exported(out) else []
+        return cfg["_file"], (["--again", again] if export.is_exported(out) else []) + (
+            ["--skip-existing"] if skip_existing else [])
 
     def complete_all(self, name):
         """Complete every image still in review; how many were."""

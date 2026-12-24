@@ -3,8 +3,11 @@ __pycache__/
 collections/
 exports/
 cache/
-# Collection configs are personal (local paths); only the example is shared.
+# Collection configs are personal (local paths); only the defaults are shared.
 configs/*
-!configs/example.yaml
+!configs/default.yaml
 # Personal settings (the MinIO login): never committed.
 .env
+# Claude's scratch checks and personal Claude Code settings.
+test.agent.py
+.claude/settings.local.json
