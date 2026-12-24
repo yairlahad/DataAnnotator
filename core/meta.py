@@ -60,8 +60,14 @@ def of(source, meta=None, path_meta=None, lookups=None, name_meta=None, collecti
     if "fps" in source:
         fields.setdefault("video", video_name(fields, stem))
     elif collection:
-        fields.setdefault("video", "_".join(["X"] * len(VIDEO_PARTS) + [collection]))
+        fields.setdefault("video", recording_id(fields, collection))
     return {**fields, **looked_up(fields, lookups), "source": source}
+
+
+def recording_id(meta, collection):
+    """The recording an image belongs to, named as its folder in the share: its video, else the collection's one
+    folder of images (X_X_X_<collection>)."""
+    return meta.get("video") or "_".join(["X"] * len(VIDEO_PARTS) + [collection])
 
 
 def video_name(fields, stem):

@@ -52,11 +52,11 @@ def row(record, confidence):
             **(review.deletion(record) or {})}
 
 
-def overview(cfg, records, full=False):
+def overview(cfg, records, full=False, described=None):
     """A collection in short, for the collections list: where its images come from, its part, its images counted, the
     frame rates kept, its frame filters on or off. full adds its menu: its fruit, formats, sizes, editors, frames
-    dropped by why, and its recordings (as export describes them, with their link, where their images are read from
-    and their frames kept)."""
+    dropped by why, and its recordings (described: their recording.json kept by fetch, with their link, where their
+    images are read from and their frames kept)."""
     uniq = lambda xs: sorted({x for x in xs if x not in (None, "")}, key=str)
     src = lambda r: r.meta.get("source", {})
     videos = {src(r)["path"]: src(r) for r in records if "fps" in src(r)}
@@ -65,13 +65,12 @@ def overview(cfg, records, full=False):
              "filters": {k: (cfg.get("filters") or {}).get(k) != 0 for k in FILTERS}}
     if not full:
         return short
-    by_recording, e = defaultdict(list), cfg.get("export", {})
-    for r in records:  # grouped as export lays them out, so the menu shows the folders export writes
-        by_recording[export.folder(e.get("layout", "{video}"), r, e.get("part", "pool"))].append(r)
-    cache = cfg["source"].get("cache", "cache")
+    by_recording = defaultdict(list)
+    for r in records:
+        by_recording[image_meta.recording_id(r.meta, cfg["name"])].append(r)
     recordings = []
     for name, rs in sorted(by_recording.items()):
-        about = image_meta.recording([r.meta for r in rs], cache)
+        about = (described or {}).get(name, {})  # none for a collection fetched before fetch kept them
         recordings.append({"recording": name, **about, "link": link(cfg, about), "images_in": images_in(cfg, rs),
                            "frames": sum(r.status != "deleted" for r in rs)})
     return {**short, "formats": uniq(Path(r.path).suffix[1:].upper() for r in records),
@@ -149,7 +148,7 @@ class Backend:
     def about(self, name):
         """Everything its menu shows: what the collection holds, where its work is saved, its export state."""
         cfg, store = self.opened(name)
-        return {**overview(cfg, store.records(), full=True), "path": cfg["collection"].get("path", ""),
+        return {**overview(cfg, store.records(), full=True, described=store.recordings()), "path": cfg["collection"].get("path", ""),
                 **export_state(cfg, store)}
 
     def create(self, name, source, media, task, fruit, part, per_second=None, filters=None, description=""):

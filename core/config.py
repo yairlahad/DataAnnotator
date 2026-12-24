@@ -1,6 +1,6 @@
 """Collection configs: one YAML file per collection in configs/, read by every step and written by the GUI's New collection.
 
-A new collection copies configs/example.yaml (the model, its prompts, the export) and fills in only what the New collection
+A new collection copies configs/default.yaml (the model, its prompts, the export) and fills in only what the New collection
 form asks: its name, where the images are, what they are, the task, the fruit, and pool or test (where it is exported:
 core/export.py).
 """
@@ -12,7 +12,7 @@ import yaml
 from core import plugins, share
 
 FOLDER = Path(__file__).resolve().parent.parent / "configs"  # every collection's config; the GUI writes new ones here
-TEMPLATE = "example"  # the config every new collection starts from; not a collection itself
+TEMPLATE = "default"  # the config every new collection starts from; not a collection itself
 FRUITS = {"oranges": "orange", "apples": "apple"}  # fruit -> the class its boxes get and the prompt the model looks for
 FLIGHT_VIDEO = {"include": "*_C.avi"}  # company flights: only the colour video (_D is depth)
 TASKS = {"OD": True, "Segmentation": False}  # the share's task folders New collection offers -> can be picked yet

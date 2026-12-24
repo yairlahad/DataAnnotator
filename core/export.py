@@ -95,18 +95,20 @@ def export(cfg, again=None):
     """The finished collection into its export folder (beside the last one when exported again apart), noted in the
     collection."""
     e, store = cfg["export"], config.store(cfg)
-    records = list(store.records())
+    records, described = list(store.records()), store.recordings()
     out = build(records, [plugins.create("exporters", {"name": f}) for f in e["formats"]], list(cfg["classes"]),
-                e.get("layout", ""), e.get("part", "pool"), latest(e["out"], store.exports()), again, cfg["source"])
+                e.get("layout", ""), e.get("part", "pool"), latest(e["out"], store.exports()), again, cfg["source"],
+                lambda group: described.get(image_meta.recording_id(group[0].meta, cfg["name"])))
     store.log_export({"at": datetime.now().isoformat(timespec="minutes"), "by": getpass.getuser(),
                       "how": again or "first", "to": str(out), "state": fingerprint(records)})
     print(f"exported to {share.where(out)}", flush=True)
 
 
-def build(records, exporters, classes, layout, part, out, again=None, source=None):
+def build(records, exporters, classes, layout, part, out, again=None, source=None, described=None):
     """Export the finished collection and return the folder it went to (beside out for again="new"); ValueError
     with the reason, in words for a person, when it cannot. source: the collection's source settings (its links and
-    the cache where fetch keeps the flights' side files)."""
+    the cache where fetch keeps the flights' side files); described: a folder's images -> their recording.json kept
+    by fetch (None: made from the images' meta now)."""
     source = source or {}
     records = list(records)
     if why := problem(records, out, again):
@@ -114,31 +116,32 @@ def build(records, exporters, classes, layout, part, out, again=None, source=Non
     new = target(out, again)
     try:
         if new.exists():
-            update(records, exporters, classes, layout, part, new, source)
+            update(records, exporters, classes, layout, part, new, source, described)
         else:
-            write_new(records, exporters, classes, layout, part, new, source)
+            write_new(records, exporters, classes, layout, part, new, source, described)
     except OSError as err:
         raise ValueError(f"could not write to {share.where(new)}: {err.strerror or err}. "
                          "Check the folder can be written, then export again.") from None
     return new
 
 
-def write_new(records, exporters, classes, layout, part, root, source):
+def write_new(records, exporters, classes, layout, part, root, source, described=None):
     """The export in the new folder root; on any failure the folder is removed, so no half export counts as done."""
     root.mkdir(parents=True)
     try:
-        write(records, exporters, classes, layout, part, root, source)
+        write(records, exporters, classes, layout, part, root, source, described=described)
     except BaseException:
         shutil.rmtree(root, ignore_errors=True)
         raise
 
 
-def update(records, exporters, classes, layout, part, out, source):
+def update(records, exporters, classes, layout, part, out, source, described=None):
     """Bring an earlier export up to date with only what changed: the export is made in a local folder with links to
     the images, then synced into out."""
     staging = Path(tempfile.mkdtemp(prefix="export-"))
     try:
-        write(records, exporters, classes, layout, part, staging, source, link=True, collection=out.name)
+        write(records, exporters, classes, layout, part, staging, source, link=True, collection=out.name,
+              described=described)
         n = sync(staging, out)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
@@ -181,10 +184,10 @@ def kept(record, classes):
     return [a for a in record.annotations if a.label in classes and a.status in EXPORTED]
 
 
-def write(records, exporters, classes, layout, part, root, source, link=False, collection=None):
+def write(records, exporters, classes, layout, part, root, source, link=False, collection=None, described=None):
     """Every image not deleted, with its labels, into its recording's folder under root with the folder's
-    recording.json and frames.csv; then the collection's collection.json and recordings.csv (images linked, not
-    copied, with link; collection: its name, else root's)."""
+    recording.json (as fetch kept it, see build) and frames.csv; then the collection's collection.json and
+    recordings.csv (images linked, not copied, with link; collection: its name, else root's)."""
     cache = source.get("cache", "cache")
     groups = defaultdict(list)
     for r in records:
@@ -200,7 +203,8 @@ def write(records, exporters, classes, layout, part, root, source, link=False, c
         frames = sorted(({"frame": name, "boxes": len(k), "md5": md5(r.path)} for name, r, k in items),
                         key=lambda f: f["frame"])
         write_csv(out_dir / FRAMES_FILE, frames, ["frame", "boxes", "md5"])
-        info = recording_info(group, frames, cache)
+        about = (described and described(group)) or image_meta.recording([r.meta for r in group], cache)
+        info = recording_info(about, frames)
         write_json(out_dir / RECORDING_FILE, info)
         recordings.append({"recording": sub, **info})
     kept_records = [r for g in groups.values() for r in g]
@@ -227,9 +231,9 @@ def md5(path):
         return hashlib.md5(fh.read()).hexdigest()
 
 
-def recording_info(group, frames, cache):
-    """A recording's recording.json: its description (core/meta.py) and its counts."""
-    return {**image_meta.recording([r.meta for r in group], cache),
+def recording_info(about, frames):
+    """A recording's recording.json: its description (core/meta.py, kept by fetch) and its counts."""
+    return {**about,
             "frames": len(frames), "boxes": sum(f["boxes"] for f in frames)}
 
 

@@ -4,7 +4,7 @@
 import { $, S, exportLines } from "../lib/state.js";
 import { newest, request } from "../api/client.js";
 import { closeModal, isOpen, openModal } from "./modal.js";
-import { actions, esc, shortPath, table } from "../lib/ui.js";
+import { actions, esc, failed, shortPath, table } from "../lib/ui.js";
 
 const SOURCE_TAGS = { minio: "MinIO", local: "Local" };  // source type -> its tag
 const MAX_TABS = 10;  // recordings shown as tabs (two lines of about five in the menu); more get a selector
@@ -61,7 +61,10 @@ function recordingsTabs(recordings, exported) {
 
 export async function openCollectionMenu(name, back = false) {
   // Ask the server about collection name, then show its menu; back: with a link to the collections list.
-  const current = newest("menu"), about = await request(`/collections/${encodeURIComponent(name)}/about`);
+  const current = newest("menu");
+  let about;
+  try { about = await request(`/collections/${encodeURIComponent(name)}/about`); }
+  catch (err) { if (current()) failed(`Could not open ${name}'s menu`, err); return; }
   if (!current()) return;  // another collection's menu was asked for meanwhile
   $("collectionCard").innerHTML = collectionCard(about, back);
   openModal("collectionMenu");

@@ -1,4 +1,5 @@
-"""A collection in a local folder: <path>/<image id>.json per image, and its exports noted in <path>/exports.jsonl."""
+"""A collection in a local folder: <path>/<image id>.json per image, <path>/recordings/<recording>.json per recording,
+and its exports noted in <path>/exports.jsonl."""
 import json
 import shutil
 from pathlib import Path
@@ -7,6 +8,7 @@ from core.schema import from_dict, to_dict
 
 
 EXPORT_LOG = "exports.jsonl"  # one line per export; not *.json, so it is never read as a record
+RECORDINGS = "recordings"  # folder of <recording>.json, each recording's description (fetch writes them)
 
 
 class LocalWorkspace:
@@ -47,6 +49,22 @@ class LocalWorkspace:
             found[p] = known if known and known[0] == mtime else (mtime, from_dict(json.loads(p.read_text())))
         self.read = found
         return [r for _, r in found.values()]  # shared with the next call: change one only to save it
+
+    def save_recordings(self, recordings):
+        """<path>/recordings/<recording>.json per recording, in the share's recording.json format; others removed."""
+        folder = self.path / RECORDINGS
+        folder.mkdir(parents=True, exist_ok=True)
+        for name, info in recordings.items():
+            tmp = folder / f"{name}.tmp"
+            tmp.write_text(json.dumps(info, indent=1, ensure_ascii=False))
+            tmp.replace(folder / f"{name}.json")
+        for p in folder.glob("*.json"):
+            if p.stem not in recordings:
+                p.unlink()
+
+    def recordings(self):
+        """Every recording's description kept, by name."""
+        return {p.stem: json.loads(p.read_text()) for p in sorted((self.path / RECORDINGS).glob("*.json"))}
 
     def log_export(self, entry):
         """Add one export to the log."""

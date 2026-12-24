@@ -1,4 +1,5 @@
-"""Fetch: add the source's new images, with any annotations they already have, to the collection.
+"""Fetch: add the source's new images, with any annotations they already have, to the collection, and describe each
+of its recordings once (its recording.json, kept in the collection).
 
 Where and what the images are is dataio's job (dataio/__init__.py); this step only turns each into a record. Every
 record points to a file in the cache (an image from a folder or a network share is copied there), so a collection's
@@ -7,6 +8,7 @@ review works offline.
 import getpass
 import hashlib
 import shutil
+from collections import defaultdict
 from pathlib import Path
 
 import dataio
@@ -22,9 +24,20 @@ def fetch(cfg):
     """Bring the source's new images into the collection."""
     source = dict(cfg["source"])
     meta_settings = {k: source.pop(k) for k in META_SETTINGS if k in source}
-    n = add_images(config.store(cfg), {**meta_settings, "collection": cfg["name"]}, getpass.getuser(),
+    store = config.store(cfg)
+    n = add_images(store, {**meta_settings, "collection": cfg["name"]}, getpass.getuser(),
                    in_use=images_of_others(cfg), **source)
     print(", ".join(f"{k} {v}" for k, v in n.items() if v or k == "added") + " images", flush=True)
+    store.save_recordings(describe_recordings(store.records(), cfg["name"], source.get("cache", "cache")))
+
+
+def describe_recordings(records, collection, cache):
+    """Each recording's recording.json (core/meta.py), from its images' meta and the flight's side files fetch
+    downloaded to the cache, by recording name."""
+    groups = defaultdict(list)
+    for r in records:
+        groups[image_meta.recording_id(r.meta, collection)].append(r.meta)
+    return {name: image_meta.recording(metas, cache) for name, metas in groups.items()}
 
 
 def images_of_others(cfg):

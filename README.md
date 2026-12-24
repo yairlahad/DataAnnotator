@@ -38,7 +38,7 @@ Each step's work is saved in the collection, so steps can be re-run, and people 
 Describe the collection in one YAML file (which images, what to label, the model's settings), starting from the
 example, then run the steps:
 
-    cp configs/example.yaml configs/<collection>.yaml
+    cp configs/default.yaml configs/<collection>.yaml
 
     make fetch    <collection>   # bring the images in
     make filter   <collection>   # leave out blurry and near-identical frames (restorable)
