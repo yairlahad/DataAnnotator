@@ -8,9 +8,8 @@ import { newest, request } from "../api/client.js";
 import { actions, failed } from "../lib/ui.js";
 import { setChoices } from "../components/fields.js";
 import { renderList } from "../components/collectionList.js";
-import { bindNew, fillNew, openNew } from "../components/newCollection.js";
-import { bindFrames, openFrames } from "../components/framesDialog.js";
-import { openAnnotator } from "../components/annotatorDialog.js";
+import { bindForm, fillForm, openEdit, openNew } from "../components/collectionForm.js";
+import { exporter } from "../components/exportFlow.js";
 
 const POLL_MS = 2000;  // how often the list refreshes while a collection is being prepared
 let polling = null, shown = [];  // the refresh timer; the collections as last listed
@@ -21,7 +20,7 @@ async function load() {
   if (!current()) return;  // a newer refresh is on its way
   shown = answer.collections;
   setChoices(answer);
-  fillNew(answer);
+  fillForm(answer);
   renderList(shown);
   clearTimeout(polling);
   if (shown.some(p => p.job && p.job.running)) polling = setTimeout(load, POLL_MS);
@@ -44,16 +43,15 @@ function details(name) {
 
 bindModals();
 bindPaths($("collectionMenu"));
-bindNew(load);
-bindFrames(load);
+bindForm({ saved: load, drop });
+$("newCollection").onclick = openNew;
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeOpen(); });
 actions($("collectionList"), {
   open: el => { location.href = `/?collection=${encodeURIComponent(el.dataset.name)}`; },
   menu: el => { if (!el.closest("tr.running")) openCollectionMenu(el.dataset.name); },
-  frames: el => openFrames(find(el.dataset.name)),
-  annotator: el => openAnnotator(el.dataset.name, load),
-  drop: el => drop(el.dataset.name),
+  exports: el => { const p = find(el.dataset.name); exporter(p.name, load).start(p, p.done); },
+  edit: el => openEdit(el.dataset.name),
   details: el => details(el.dataset.name),
 });
-load();
+await load();
 if (location.hash === "#new") openNew();  // a link straight to the form

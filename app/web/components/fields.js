@@ -1,4 +1,4 @@
-// Form fields the collections page's forms share (New collection, Frames): option buttons, the frame picking of a
+// The fields of the collection form: option buttons, the frame picking of a
 // video, the image filters' switches. The choices come from the server once the page loads (setChoices).
 const choices = { rates: [], rate: null, filters: [] };  // frame rates offered, the default one; image filters [key, label]
 
@@ -27,3 +27,10 @@ export function filters(on = {}) {
 }
 
 export const filtersOn = form => Object.fromEntries(choices.filters.map(([k]) => [k, form[`filter.${k}`].checked]));  // the switches
+
+export function setRadio(form, name, value) {
+  // Pick the option of a group that has this value; none when no option does.
+  form.querySelectorAll(`[name="${name}"]`).forEach(el => { el.checked = el.value === String(value); });
+}
+
+export const setFilters = (form, on) => choices.filters.forEach(([k]) => { form[`filter.${k}`].checked = on[k]; });

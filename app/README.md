@@ -5,7 +5,7 @@ and export them to train or test models. It runs locally.
 
 ## Collections
 
-A collection gathers the images of one source, such as MinIO or a local folder, so they can be annotated together.
+A collection gathers the images of one or more sources, such as MinIO flights or local folders, so they can be annotated together.
 
 Videos are cut into images called **Frames** at a chosen rate, and some frames can be filtered out first.
 
@@ -42,10 +42,12 @@ the page: list collections, read their images and boxes, and save reviewed ones.
 
     GET    /api/collections                  the collections, and the choices for a new one
     POST   /api/collections                  make one
+    PATCH  /api/collections/<name>           edit it: name (before its first export), description, sources, frame
+                                             rate, filters, annotator
     DELETE /api/collections/<name>           delete one
-    POST   /api/collections/<name>/prepare   change its frame rate and filters
 
     Under /api/collections/<name>:
+    GET    /settings               what it was made with
     GET    /images                 its images, with doubt and status
     GET    /images/<id>            one image with its boxes (/file: the picture)
     PUT    /images/<id>            save its boxes and status

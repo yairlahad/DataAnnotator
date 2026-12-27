@@ -1,12 +1,12 @@
-// The header's Export and Complete all buttons. Export is offered only once every image is done or deleted, and
-// only once; Complete all finishes every image still in review in one go (a shortcut, maybe removed later).
+// The header's Export and Complete all buttons. Export (exportFlow.js) is offered only once every image is done or
+// deleted; Complete all finishes every image still in review in one go (a shortcut, maybe removed later).
 import { $, S, exportLines, lock } from "../lib/state.js";
 import { api, loadQueue, open } from "../api/collection.js";
 import { dialog } from "./dialog.js";
+import { exporter } from "./exportFlow.js";
 import { failed } from "../lib/ui.js";
 
-const POLL_MS = 2000;  // how often a running export is checked
-const CLASH = "already in the training data";  // how an export stopped by images already there starts its reason (core/duplicates.py)
+let flow;  // the open collection's export
 const finished = q => q.status === "done" || q.status === "deleted";
 
 export function refreshExport() {
@@ -24,61 +24,9 @@ export function refreshExport() {
   lock(job && job.running ? `${exporting ? "Exporting" : `${job.step} running`}, editing paused` : "");
 }
 
-async function follow(again) {
-  // Check the export until it ends, then show the result. Stopped by images already in the training data, it offers
-  // to export without them (again: how it was started, kept for that second try).
-  S.cfg = await api("/config");
-  refreshExport();
-  if (S.cfg.job && S.cfg.job.running) return setTimeout(() => follow(again), POLL_MS);
-  const error = S.cfg.job && S.cfg.job.error && S.cfg.job.error.replace(/^\w+ stopped: /m, "");
-  if (error && error.includes(CLASH)) {
-    if (await dialog({ title: "Export stopped", detail: error, ok: "Export without them" })) run(again || (S.cfg.exported ? "replace" : undefined), true);
-  } else if (error) dialog({ title: "Export failed", detail: error, cancel: null });
-  else if (S.cfg.exported) dialog({ title: "Exported", text: `To ${S.cfg.export_to}`, cancel: null });
-}
-
-let chosen = "";  // the side picked for a first export, kept for its retries (the config fixes it once it is done)
-
-async function side() {
-  // Pool or test: the collection's own once fixed, else the one picked for this export, else asked now ("" if not).
-  if (S.cfg.part || chosen) return S.cfg.part || chosen;
-  chosen = await dialog({ title: "Pool or test?", text: `Where in the training data it goes, for good: ${S.cfg.export_to}`,
-    choices: [{ value: "pool", label: "Pool", note: "Models are trained on it.", primary: true },
-              { value: "test", label: "Test", note: "Only for scoring models, never trained on." }] }) || "";
-  return chosen;
-}
-
-async function run(again, skipExisting = false) {
-  // Start the export (again: "replace" for an exported collection; skipExisting: leave out images already in the
-  // training data), then follow it.
-  const part = await side();
-  if (!part) return;
-  try {
-    await api("/export", { method: "POST", json: { part, ...(again ? { again } : {}), ...(skipExisting ? { skip_existing: true } : {}) } });
-    S.cfg.job = { step: "export", running: true, line: "" };
-    refreshExport();
-    setTimeout(() => follow(again), 300);
-  } catch (err) {
-    // Its folder is already there though this collection never exported it (e.g. fetched back from the share to rework).
-    if (!again && err.message.includes("already exported")) {
-      if (await dialog({ title: "Replace it?", text: err.message, ok: "Replace it" })) run("replace", skipExisting);
-      return;
-    }
-    failed("Could not export", err);
-  }
-}
-
-async function startExport() {
-  // First export after a confirm; an exported collection is exported again by replacing its folder.
-  if (S.cfg.exported) {
-    if (await dialog({ title: "Export again", text: `Already exported to ${S.cfg.export_to}\nLast: ${exportLines(S.cfg.exports).at(-1)}\n`
-        + "Its folder is updated with only what changed.", ok: "Replace it" })) run("replace");
-    return;
-  }
-  const n = S.queue.filter(q => q.status === "done").length;
-  if (!S.cfg.part) return run();  // a first export asks pool or test, which says where it goes
-  if (!await dialog({ title: `Export ${n.toLocaleString()} images?`, text: `With their boxes, to ${S.cfg.export_to}. You can export again later.`, ok: "Export" })) return;
-  run();
+function startExport() {
+  // Export the open collection (exportFlow.js).
+  flow.start(S.cfg, S.queue.filter(q => q.status === "done").length);
 }
 
 async function completeAll() {
@@ -94,8 +42,9 @@ async function completeAll() {
 
 export function bindExport() {
   // Wire the buttons and pick up an export already running (e.g. after a reload).
+  flow = exporter(S.collection, cfg => { S.cfg = cfg; refreshExport(); });
   $("export").onclick = startExport;
   $("completeAll").onclick = completeAll;
   refreshExport();
-  if (S.cfg.job && S.cfg.job.running) setTimeout(follow, POLL_MS);
+  if (S.cfg.job && S.cfg.job.running) flow.follow();
 }

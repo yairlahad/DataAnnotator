@@ -1,4 +1,4 @@
-// A collection's menu: its description, what it holds (fruit, images), where its labels are saved and exported, and its recordings, each
+// A collection's menu: its description, what it holds (fruit, images), its annotator, where its labels are saved and exported, and its recordings, each
 // with its link and where its images are read from. The review page opens it from the collection's name, the
 // collections page from its source.
 import { $, S, exportLines } from "../lib/state.js";
@@ -19,6 +19,7 @@ function collectionCard(a, back) {
     ...(a.fruit.length ? [["Fruit", esc(join(a.fruit))]] : []),
     ...(a.media === "video" ? [["Frame picking", `${join(a.per_second)} per second`]] : []),
     ...(Object.keys(a.dropped).length ? [["Filtered out", `${Object.entries(a.dropped).map(([why, n]) => `${n} ${why}`).join(", ")} (under Deleted)`]] : []),
+    ["Annotator", esc(a.annotator)],
     ["Labels saved in", a.path],
     ["Exported to", a.exported ? exportedTo(a) : "not yet"],
     ["Edited by", join(a.editors) || "nobody yet"],
@@ -47,7 +48,8 @@ function recordingsTabs(recordings, exported) {
         (f.share ? ` <b class="changedNote">on ${f.share}: needs the VPN</b>` : "")).join("<br>")],
       ["Scene", esc(r.scene)], ["Country", esc(r.country)],
       ["Company", esc(r.company)], ["Site", esc(r.site)], ["Field", esc(r.field)],
-      ["Started", esc([r.date, r.time].filter(known).join(" "))],
+      ["Started", esc([r.date, r.time].filter(known).join(" ") + (r.local_time ? " UTC" : ""))],
+      ["Local time", esc(r.local_time)],
       ["Duration", known(r.duration_s) && length(r.duration_s)],
       ["Camera", r.camera && esc(`${r.camera.type}, ${r.camera.resolution.join(" × ")}, ${r.camera.fps} fps`)],
       ["Flight zone", r.flight_zone && esc(`${r.flight_zone.zone ?? "?"} of ${r.flight_zone.of}` +

@@ -68,6 +68,7 @@ export async function open(id) {
   if (!current()) return;  // another image was opened meanwhile
   S.rec = rec;
   if ((S.rec.status === "deleted") !== (S.filter === "deleted")) S.filter = S.rec.status === "deleted" ? "deleted" : "active";  // its row in view
+  if (S.recording && !S.queue.some(q => q.id === id && q.recording === S.recording)) S.recording = "";  // its recording too
   history.replaceState(null, "", `#${id}`);
   S.sel = -1; S.undo = []; S.redo = []; S.list = null;
   const img = S.img = new Image();

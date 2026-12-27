@@ -6,7 +6,7 @@ class LocalSource:
     def __init__(self, path):
         self.root = Path(path).expanduser().resolve()
         if not self.root.is_dir():
-            raise FileNotFoundError(self.root)
+            raise FileNotFoundError(f"there is no folder {self.root}")
 
     def describe(self, file):
         """Where a file came from: its full path."""

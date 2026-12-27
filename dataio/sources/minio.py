@@ -10,6 +10,8 @@ import os
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse
 
+from dataio import poses
+
 HOST_ALIASES = {"hangar.local": "10.10.20.240"}  # console names that do not resolve on every machine
 HANGAR_HOSTS = {"10.10.20.240", "10.10.20.200"}
 DEFAULT_PORT = "61101"  # the S3 API port; the link's own port is the web console's
@@ -17,7 +19,8 @@ DEFAULT_PORT = "61101"  # the S3 API port; the link's own port is the web consol
 FLIGHT_LEVELS = 7
 FLIGHT_FILES = ("systemConfig.json", "FLIGHT_ZONES.json")  # in the flight's folder: its devices (cameras included),
 # and the zones the field was split into, one per drone
-SEGMENT_FILES = ("TagDescription.txt",)  # in a segment's folder: events tagged during it (e.g. an emergency landing)
+SEGMENT_FILES = ("TagDescription.txt", poses.SUFFIX)  # endings of files in a segment's folder: events tagged during it
+# (e.g. an emergency landing), and where the drone was at each frame
 
 
 class MinioSource:
@@ -111,17 +114,14 @@ def download(s3, bucket, folder, root, wanted):
 
 
 def download_side_files(s3, bucket, folder, root):
-    """The flight's side files of a folder in it (the flight or one of its segments) under root, as in the bucket;
-    nothing for a folder outside the company's flight folders."""
-    parts = folder.strip("/").split("/")
-    if len(parts) < FLIGHT_LEVELS:
-        return
-    flight = "/".join(parts[:FLIGHT_LEVELS]) + "/"
-    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=flight):
+    """The side files of the flights a folder is about, under root as in the bucket: of its own flight for a flight or
+    one of its segments, of every flight in it for a folder above them (e.g. a drone's)."""
+    above = "/".join(folder.split("/")[:FLIGHT_LEVELS]).rstrip("/") + "/"  # the flight's folder, or the folder itself
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=above.lstrip("/")):
         for obj in page.get("Contents", []):
             key = obj["Key"]
-            name, parent = Path(key).name, key.rpartition("/")[0] + "/"
-            if (name in FLIGHT_FILES and parent == flight) or (name in SEGMENT_FILES and key.startswith(folder)):
+            name, in_flight = Path(key).name, key.count("/") == FLIGHT_LEVELS  # directly in a flight's folder
+            if (name in FLIGHT_FILES and in_flight) or (name.endswith(SEGMENT_FILES) and key.startswith(folder)):
                 target = root / key
                 if not (target.exists() and target.stat().st_size == obj["Size"]):
                     target.parent.mkdir(parents=True, exist_ok=True)

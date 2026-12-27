@@ -13,6 +13,7 @@ dependencies = [
     "boto3>=1.44.21",
     "opencv-python-headless>=5.1.0.95",
     "watchfiles>=1.3.0",
+    "onnxruntime>=1.23",        # the drone's detector (core/annotators/drone_detector.py)
 ]
 
 # torch (for the annotator's model) in one of two builds; `make setup` picks gpu when an NVIDIA GPU is found

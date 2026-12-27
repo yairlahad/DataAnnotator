@@ -17,30 +17,27 @@
   <div id="collectionList"></div>
 </main>
 
-<div id="newModal" class="modal"><form class="card form" id="newForm" autocomplete="off">
-  <h2>New collection</h2>
-  <label>Images or video
-    <div class="row"><input name="source" placeholder="MinIO link, or a folder on this computer" required>
-      <button type="button" class="secondary" id="browse">Browse</button></div></label>
+<div id="formModal" class="modal"><form class="card form" id="collectionForm" autocomplete="off">
+  <h2 id="formTitle"></h2>
+  <div class="field">Images or video
+    <div id="knownSources" class="sources"></div>
+    <div id="sources" class="sources"></div>
+    <button type="button" class="link" id="addSource">Add another</button></div>
   <label>Name <input name="name" placeholder="e.g. ldc_r433_oct" required></label>
+  <p class="muted small" id="nameNote" hidden>Already exported, so its name stays.</p>
   <label>Description <input name="description" maxlength="200" placeholder="optional, e.g. night rows, heavy shade"></label>
   <div class="row" id="kinds"></div>
   <div class="row picking" id="videoOnly"></div>
-  <div class="row" id="newFilters"></div>
-  <div id="newError"></div>
-  <div class="row end"><button type="button" class="secondary" id="cancelNew">Cancel</button>
-    <button class="primary">Create</button></div>
+  <div class="row" id="formFilters"></div>
+  <div class="row" id="formAnnotator"></div>
+  <p class="muted small" id="editNote" hidden>New images get boxes. Another annotator or threshold redraws the unchecked boxes of images not done yet.</p>
+  <div id="formError"></div>
+  <div class="row end"><button type="button" class="secondary danger" id="deleteCollection" hidden>Delete collection</button>
+    <div class="spacer"></div>
+    <button type="button" class="secondary" id="cancelForm">Cancel</button>
+    <button class="primary" id="submitForm"></button></div>
 </form></div>
 <div id="collectionMenu" class="modal"><div class="card"><div id="collectionCard"></div></div></div>
-<div id="framesModal" class="modal"><form class="card form" id="framesForm">
-  <h2>Frames</h2>
-  <div class="row picking video"></div>
-  <div class="row filters"></div>
-  <p class="muted small video">New frames are added and annotated; frames no longer picked are removed, with any work done on them.</p>
-  <p class="muted small">Filtered images go to Deleted with a reason.</p>
-  <div class="row end"><button type="button" class="secondary" id="cancelFrames">Cancel</button>
-    <button class="primary">Apply</button></div>
-</form></div>
 <script type="module" src="/pages/home.js"></script>
 </body>
 </html>

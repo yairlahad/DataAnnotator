@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from core import annotators, config, export, meta as image_meta, review, share
+from core.rename import rename
 from dataio.sources import minio
 from core.filter import FILTERS
 from core.schema import from_dict, to_dict
@@ -20,8 +21,18 @@ class NotFound(LookupError):
 
 def info(cfg):
     """Where the collection's images come from and what they are."""
-    return {"name": cfg["name"], "source": cfg["source"].get("path", ""), "media": cfg["source"].get("media", "images"),
+    return {"name": cfg["name"], "sources": config.sources(cfg["source"]), "media": cfg["source"].get("media", "images"),
             "description": cfg["source"].get("description", "")}
+
+
+def comes_from(place, source):
+    """Whether an image (its meta's source) was brought by place, a link or a folder of the collection's sources."""
+    path = source.get("path", "")
+    if minio.matches(place):
+        _, bucket, linked = minio.parse_link(place)
+        folders = (linked, linked.rpartition("/")[0]) if Path(linked).suffix else (linked,)  # a link to a file: its folder
+        return source.get("bucket") == bucket and any(not f or path == f or path.startswith(f + "/") for f in folders)
+    return source.get("type") == "local" and Path(path).is_relative_to(Path(place).expanduser().resolve())
 
 
 def link(cfg, recording):
@@ -30,8 +41,9 @@ def link(cfg, recording):
     if "minio" in recording:
         bucket, _, video = recording["minio"].partition("/")
         folder = str(Path(video).parent)
-        paths = cfg["source"].get("path", "")
-        web = next((p for p in (paths if isinstance(paths, list) else [paths]) if minio.matches(p)), "")
+        links = [p for p in config.sources(cfg["source"]) if minio.matches(p)]
+        own = (p for p in links if comes_from(p, {"bucket": bucket, "path": video}))
+        web = next(own, links[0] if links else "")
         return {"type": "minio", "folder": f"{bucket}/{folder}", "link": web and minio.link_to(web, folder)}
     return {"type": "local", "folder": recording.get("local", ""), "link": ""}
 
@@ -45,10 +57,12 @@ def images_in(cfg, records):
     return [{"folder": f, "share": share.machine(f)} for f in (os.path.commonpath(g) for g in (inside, outside) if g)]
 
 
-def row(record, confidence):
-    """One line of the image table: name, box count, doubt, review state, and why when deleted."""
-    return {"id": record.id, "name": Path(record.path).name, "boxes": sum(a.status != "rejected" for a in record.annotations),
-            "doubt": round(review.doubt(record, confidence), 3), "status": record.status, "state": review.state(record),
+def row(cfg, record):
+    """One line of the image table: name, recording (its folder in the export), box count, doubt, review state, and why
+    when deleted."""
+    return {"id": record.id, "name": Path(record.path).name, "recording": image_meta.recording_id(record.meta, cfg["name"]),
+            "boxes": sum(a.status != "rejected" for a in record.annotations),
+            "doubt": round(review.doubt(record, confidence(cfg)), 3), "status": record.status, "state": review.state(record),
             **(review.deletion(record) or {})}
 
 
@@ -62,15 +76,15 @@ def overview(cfg, records, full=False, described=None):
     videos = {src(r)["path"]: src(r) for r in records if "fps" in src(r)}
     short = {**info(cfg), **review.counts(records),
              "per_second": uniq(round(v["fps"] / v["frame_step"], 2) for v in videos.values()),
-             "filters": {k: (cfg.get("filters") or {}).get(k) != 0 for k in FILTERS}}
+             "filters": {k: config.filter_on(cfg, k) for k in FILTERS}}
     if not full:
         return short
     by_recording = defaultdict(list)
     for r in records:
         by_recording[image_meta.recording_id(r.meta, cfg["name"])].append(r)
-    recordings = []
+    recordings, cache = [], cfg["source"].get("cache", "cache")
     for name, rs in sorted(by_recording.items()):
-        about = (described or {}).get(name, {})  # none for a collection fetched before fetch kept them
+        about = (described or {}).get(name) or image_meta.recording([r.meta for r in rs], cache)  # fetched before fetch kept them
         recordings.append({"recording": name, **about, "link": link(cfg, about), "images_in": images_in(cfg, rs),
                            "frames": sum(r.status != "deleted" for r in rs)})
     return {**short, "formats": uniq(Path(r.path).suffix[1:].upper() for r in records),
@@ -131,9 +145,11 @@ class Backend:
 
     def choices(self):
         """What a new collection may be: tasks (name, label, disabled), fruits, frame rates and the default one, image
-        filters (key, label)."""
+        filters (key, label), and per fruit the annotators that can find it (the template's picked)."""
+        picked = config.load(Path(self.configs) / f"{config.TEMPLATE}.yaml")["annotator"]
         return {"tasks": [[t, t, not ok] for t, ok in config.TASKS.items()], "fruits": list(config.FRUITS),
-                "per_second": list(config.PER_SECOND), "default_per_second": config.DEFAULT_PER_SECOND, "filters": list(FILTERS.items())}
+                "per_second": list(config.PER_SECOND), "default_per_second": config.DEFAULT_PER_SECOND, "filters": list(FILTERS.items()),
+                "annotators": {f: annotators.offered(picked, [label]) for f, label in config.FRUITS.items()}}
 
     def overview(self, name):
         """One collection's line in the collections list, with its export state."""
@@ -151,32 +167,76 @@ class Backend:
         """Everything its menu shows: what the collection holds, where its work is saved, its export state."""
         cfg, store = self.opened(name)
         return {**overview(cfg, store.records(), full=True, described=store.recordings()), "path": cfg["collection"].get("path", ""),
-                **export_state(cfg, store)}
+                "annotator": annotators.described(cfg["annotator"]), **export_state(cfg, store)}
 
-    def create(self, name, source, media, task, fruit, per_second=None, filters=None, description=""):
+    def create(self, name, places, media, task, fruit, per_second=None, filters=None, description="",
+               annotator=None, values=None):
         """A new collection's config file (its images still to fetch and annotate); ValueError when it cannot be."""
-        return config.new(self.configs, name, source, media, task, fruit, per_second, filters, description)
+        return config.new(self.configs, name, places, media, task, fruit, per_second, filters, description,
+                          annotator, values)
+
+    def settings(self, name):
+        """What the Edit form shows of a collection: everything it was made with, as New collection asks it."""
+        cfg, store = self.opened(name)
+        source, short = cfg["source"], overview(cfg, store.records())
+        return {"name": name, "description": short["description"], "sources": self.sources(name),
+                "media": config.ANNOTATED if source.get("annotations") else short["media"],
+                "task": next((t for t in config.TASKS if t in Path(cfg["export"]["out"]).parts), ""),
+                "fruit": (source.get("meta") or {}).get("fruit", ""), "per_second": next(iter(short["per_second"]), None),
+                "filters": short["filters"], "annotators": annotators.offered(cfg["annotator"], cfg["classes"]),
+                "exported": bool(store.exports())}
+
+    def edit(self, name, changes):
+        """Change a collection as the Edit form asks (changes: any of name, description, sources, per_second, filters,
+        annotator with its values), all or, on a ValueError, nothing. Returns its config's path and which changes need
+        its images prepared again ("sources", "rate", "takeoff", "filters", "annotator")."""
+        cfg, store = self.opened(name)
+        path, new_name = Path(cfg["_file"]), changes.get("name", name)
+        before = path.read_text()
+        try:
+            changed = self.set_images(name, changes)
+            if "annotator" in changes and config.set_section(self.configs, name, "annotator", lambda c: annotators.switched(
+                    c["annotator"], c["classes"], changes["annotator"], changes["values"]))[1]:
+                changed.append("annotator")
+            if "description" in changes:
+                config.set_section(self.configs, name, "source", lambda c: config.described(c["source"], changes["description"]))
+            if new_name != name:
+                rename(self.opened(name)[0], store, new_name)
+        except (ValueError, KeyError):
+            path.write_text(before)
+            raise
+        return path.with_name(f"{new_name}.yaml"), changed
+
+    def set_images(self, name, changes):
+        """The part of an edit about which images the collection holds; returns what changed."""
+        rate = changes.get("per_second")
+        if rate is not None and [float(rate)] == self.overview(name)["per_second"]:
+            rate = None  # as it was, also when its config gives it another way (every Nth frame)
+        fetch = "sources" in changes and self.set_sources(name, changes["sources"])
+        return (["sources"] if fetch else []) + config.set_prepare(self.configs, name, rate, changes.get("filters"))[1]
 
     def delete(self, name):
         """Delete a collection: its config and its review work; the images on disk stay."""
         self.opened(name)[1].drop()
         config.remove(self.configs, name)
 
-    def set_prepare(self, name, per_second=None, filters=None):
-        """A collection's config with a video's new frame rate and its image filters on or off ({"blur": False}), and
-        what changed ("rate", "filters"); ValueError for a frame rate on a collection of images."""
-        self.opened(name)
-        return config.set_prepare(self.configs, name, per_second, filters)
+    def sources(self, name):
+        """A collection's sources: each place (link or folder), it in words, and how many images it brought."""
+        cfg, store = self.opened(name)
+        found = [r.meta.get("source", {}) for r in store.records()]
+        return [{"place": p, "label": "/".join(minio.parse_link(p)[1:]) if minio.matches(p) else p,
+                 "images": sum(comes_from(p, s) for s in found)} for p in config.sources(cfg["source"])]
 
-    def annotator(self, name):
-        """A collection's annotator with its tunable values, and the annotators it may pick (choices)."""
-        return {**annotators.current(self.opened(name)[0]["annotator"]), "choices": annotators.listed()}
-
-    def set_annotator(self, name, annotator, values):
-        """A collection's config with another annotator or new tunable settings, and whether anything changed."""
-        self.opened(name)
-        return config.set_section(self.configs, name, "annotator",
-                                  lambda cfg: annotators.switched(cfg["annotator"], cfg["classes"], annotator, values))
+    def set_sources(self, name, places):
+        """Add places to a collection's sources; one that brought no images may be left out (e.g. a wrong link), others
+        stay. Returns whether there is anything to fetch: a change, or a source with no images yet to try again."""
+        known = self.sources(name)
+        if used := [s["label"] for s in known if s["images"] and s["place"] not in places]:
+            raise ValueError(f"{used[0]} already brought images, so it stays")
+        kept = [s["place"] for s in known if s["place"] in places]  # in their order: an image folder is named by it
+        changed = config.set_section(self.configs, name, "source",
+                                     lambda cfg: {**cfg["source"], "path": config.path_of([*kept, *places])})[1]
+        return changed or any(not s["images"] for s in known)
 
     def export_plan(self, name, again=None, skip_existing=False, part=None):
         """How to export the collection now: its config file and the step's extra arguments (skip_existing: leave out
@@ -203,11 +263,11 @@ class Backend:
     def queue(self, name):
         """The review queue: every image's table line, most doubtful first."""
         cfg, store = self.opened(name)
-        return [row(r, confidence(cfg)) for r in review.queue(store.records(), confidence(cfg))]
+        return [row(cfg, r) for r in review.queue(store.records(), confidence(cfg))]
 
     def image_row(self, name, image_id):
         """One image's table line."""
-        return row(self.record(name, image_id)[1], confidence(self.opened(name)[0]))
+        return row(self.opened(name)[0], self.record(name, image_id)[1])
 
     def image(self, name, image_id):
         """One image's record."""

@@ -31,6 +31,15 @@ class LocalWorkspace:
         """Delete one image's record file."""
         self.file(image_id).unlink(missing_ok=True)
 
+    def move(self, path):
+        """Move the folder of records to path; ValueError when something is there already."""
+        path = Path(path)
+        if path.exists():
+            raise ValueError(f"there is already a folder {path}")
+        if self.path.exists():
+            self.path.rename(path)
+        self.path, self.read = path, {}
+
     def drop(self):
         """Remove the folder of records; the images themselves stay where they are."""
         shutil.rmtree(self.path, ignore_errors=True)

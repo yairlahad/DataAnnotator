@@ -25,6 +25,7 @@ WEB = HERE / "web"  # what the browser loads: pages/, components/, editor/, api/
 PAGE_FILES = {".html", ".js", ".css"}  # what the page may load from it
 NO_CACHE = {"Cache-Control": "no-cache"}  # the browser re-checks the page files, so a reload always gets the latest
 NEW_STEPS = ["prepare"]  # what a new collection runs before it can be reviewed: fetch, filter, annotate (main.py)
+FETCHED = {"sources", "rate", "takeoff"}  # edits that fetch again (takeoff needs the videos' flight data)
 CONFIGS_ENV = "DATAANNOTATOR_CONFIGS"  # tells the reloading server where the configs are
 PORT = 8000
 
@@ -77,14 +78,33 @@ def create_app(configs, user):
 
     @app.post("/api/collections")
     def new_collection(body: dict):
-        """A new collection from the New collection form (name, source, media, task, fruit, per_second for a video,
-        filters on or off, an optional description); its images are then fetched, filtered and annotated in the background."""
+        """A new collection from the New collection form (name, sources, media, task, fruit, per_second for a video,
+        filters on or off, an optional description, its annotator and that one's values); its images are then fetched, filtered and annotated in the background."""
         with answered():
-            path = backend.create(body["name"].strip(), body["source"].strip(), body["media"], body["task"],
+            path = backend.create(body["name"].strip(), body["sources"], body["media"], body["task"],
                                   body["fruit"], body.get("per_second"), body.get("filters"),
-                                  body.get("description", "").strip())
+                                  body.get("description", "").strip(), body.get("annotator"), body.get("values"))
         jobs.start(path.stem, NEW_STEPS, path)
         return {"created": path.stem}
+
+    @app.get("/api/collections/{name}/settings")
+    def settings(name: str):
+        """Everything the Edit form shows of the collection."""
+        with answered():
+            return backend.settings(name)
+
+    @app.patch("/api/collections/{name}")
+    def edit_collection(name: str, body: dict):
+        """Change any of the collection's name (only before its first export), description, sources (those it has, then
+        new ones), a video's per_second, filters on or off, annotator with its values. What the change needs then runs in
+        the background; images already done keep their review."""
+        writable(name)
+        with answered():
+            path, changed = backend.edit(name, {k: v.strip() if isinstance(v, str) else v for k, v in body.items()})
+        jobs.rename(name, path.stem)
+        if changed:
+            jobs.start(path.stem, NEW_STEPS if FETCHED & set(changed) else ["filter", "annotate"], path)
+        return {"collection": path.stem, "changed": changed}
 
     @app.delete("/api/collections/{name}")
     def delete_collection(name: str):
@@ -123,35 +143,6 @@ def create_app(configs, user):
         writable(name)
         with answered():
             return {"completed": backend.complete_all(name)}
-
-    @app.post("/api/collections/{name}/prepare")
-    def prepare_settings(name: str, body: dict):
-        """Change how the collection is prepared: a video's per_second (new frames are fetched, filtered and
-        annotated, frames no longer picked removed) and its filters on or off (only the filter runs again when only
-        they change); nothing runs when the settings are as they were."""
-        writable(name)
-        with answered():
-            path, changed = backend.set_prepare(name, body.get("per_second"), body.get("filters"))
-        if changed:
-            jobs.start(name, NEW_STEPS if "rate" in changed else ["filter"], path)
-        return {"collection": name, "changed": changed}
-
-    @app.get("/api/collections/{name}/annotator")
-    def annotator(name: str):
-        """The collection's annotator, its tunable values and the annotators it may pick."""
-        with answered():
-            return backend.annotator(name)
-
-    @app.post("/api/collections/{name}/annotator")
-    def annotator_settings(name: str, body: dict):
-        """Change the collection's annotator (body's annotator) and its tunable settings (body's values); when anything
-        changed, the annotator runs again on the images still in review."""
-        writable(name)
-        with answered():
-            path, changed = backend.set_annotator(name, body["annotator"], body.get("values") or {})
-        if changed:
-            jobs.start(name, ["annotate"], path)
-        return {"collection": name, "changed": changed}
 
     @app.get("/api/collections/{name}/images")
     def images(name: str):

@@ -33,8 +33,8 @@ export function closeModal(id) {
 export const isOpen = id => document.getElementById(id).classList.contains("on");
 
 export function closeOpen() {
-  // Close the dialog that is open, if any; true when there was one (so Esc did something).
-  const m = document.querySelector(".modal.on");
+  // Close the dialog that is open, if any (of two, the one in front); true when there was one (so Esc did something).
+  const m = [...document.querySelectorAll(".modal.on")].at(-1);
   if (m) closeModal(m.id);
   return !!m;
 }

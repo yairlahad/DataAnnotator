@@ -6,6 +6,7 @@ app can list this annotator and its settings without it.
 """
 from core.schema import Annotation, Box
 
+LABEL = "Grounding DINO"
 DEFAULT_THRESHOLD = 0.35  # lowest box score kept when a class sets none
 TUNABLE = {"threshold": {"label": "Threshold", "min": 0.05, "max": 0.95, "step": 0.05}}  # what the app lets a person
 # change (the lowest box score kept, for every class); a field per key in the Annotator dialog

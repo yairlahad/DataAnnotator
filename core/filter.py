@@ -2,34 +2,38 @@
 
 Images are judged in groups, in order: a video's frames by frame number, other images by folder and file name (only
 for judging; nothing moves on disk). An image is bad when it is blurry against its group's other images, or a near-copy
-of one just kept (a hovering drone, a burst of photos). The config's filters: {blur: 0.5, copies: 6} tunes it; 0 turns
-one off. Each run judges again every image not deleted by hand: one dropped before and good now (e.g. its filter turned
-off) comes back. An image a person restored is never dropped again.
+of one just kept (a hovering drone, a burst of photos). Frames of takeoff and landing go first (core/takeoff.py), so they are not
+compared with the rest. The config's filters: {blur: 0.5, copies: 6, takeoff: 1} tunes it; 0 turns one off. Each run judges again every image not deleted by hand: one dropped before and good now (e.g. its filter turned
+off) comes back. An image a person restored or completed is never dropped.
 """
 import getpass
 import statistics
 from collections import defaultdict
+from itertools import repeat
 from pathlib import Path
 
-from core import config, review
+from core import config, meta as image_meta, review, takeoff
+from dataio import poses
+from dataio.sharpness import sharpness
 
-FILTERS = {"blur": "Blurry", "copies": "Near-copy"}  # config key under filters -> label
+FILTERS = {"blur": "Blurry", "copies": "Near-copy", "takeoff": "Takeoff / landing"}  # config key under filters -> label
 BLUR = 0.5  # an image is blurry below this share of its group's median sharpness (relative: sky or ground is not blur)
 COPIES = 6  # an image whose fingerprint differs from a recently kept one's in at most this many of 64 bits is a near-copy
 RECENT = 5  # how many of the last kept images an image is compared with (a hovering drone repeats over several)
-SHARPNESS_WIDTH = 640  # images are scored for sharpness at this width: fast, and the same scale for every image
 
 
 def filter_images(cfg):
     """Move the collection's blurry and near-copy images to Deleted, restorable; bring back ones now kept."""
     settings = cfg.get("filters") or {}
-    n, back = drop_bad_images(config.store(cfg), getpass.getuser(), settings.get("blur", BLUR), settings.get("copies", COPIES))
+    cache = cfg["source"].get("cache", "cache") if config.filter_on(cfg, "takeoff") else None
+    n, back = drop_bad_images(config.store(cfg), getpass.getuser(), settings.get("blur", BLUR), settings.get("copies", COPIES), cache)
     print(f"dropped {n} images (under Deleted, restorable), brought back {back}", flush=True)
 
 
-def drop_bad_images(collection, user, blur, copies):
+def drop_bad_images(collection, user, blur, copies, flights=None):
     """Delete each bad image of the collection with why (boxes and review kept), and restore each image a filter
-    dropped that is good now; returns how many of each."""
+    dropped that is good now; returns how many of each. flights: the cache holding the videos' flight data, to drop
+    takeoff and landing too (None: not)."""
     groups = defaultdict(list)
     for r in collection.records():
         if r.status != "deleted" or dropped(r):
@@ -37,8 +41,12 @@ def drop_bad_images(collection, user, blur, copies):
     n = back = 0
     for records in groups.values():
         records.sort(key=order)
-        for r, (why, twin) in zip(records, judged([(r.path, name(r)) for r in records], blur, copies)):
-            if why and r.status != "deleted" and not restored(r):
+        ground = takeoff_frames(records[0], flights) if flights else set()
+        at_ground = [r for r in records if order(r)[0] in ground]
+        records = [r for r in records if order(r)[0] not in ground]
+        verdicts = judged([(r.path, name(r)) for r in records], blur, copies)
+        for r, (why, twin) in [*zip(at_ground, repeat(("dropped: takeoff/landing", None))), *zip(records, verdicts)]:
+            if why and r.status not in ("deleted", "done") and not restored(r):
                 copy_of = {"copy_of": records[twin].id} if twin is not None else {}
                 collection.save(review.delete(r, user, why, **copy_of))
                 n += 1
@@ -46,6 +54,19 @@ def drop_bad_images(collection, user, blur, copies):
                 collection.save(review.restore(r, user, "kept: filters changed"))
                 back += 1
     return n, back
+
+
+def takeoff_frames(record, cache):
+    """The numbers of the takeoff and landing frames of the video a record is a frame of; none for other images, or a
+    video without its flight data beside it."""
+    src = record.meta.get("source", {})
+    if "frame" not in src:
+        return set()
+    data = Path(poses.beside(image_meta.video_file(cache, src)))
+    if not data.is_file():
+        print(f"no flight data for {Path(src['path']).name}: its takeoff and landing stay", flush=True)
+        return set()
+    return takeoff.frames(poses.read(data))
 
 
 def group(record):
@@ -96,12 +117,10 @@ def judged(images, blur, copies):
 
 
 def score(image):
-    """An image's sharpness (variance of its Laplacian: strong edges score high, blur low) and its fingerprint (a
+    """An image's sharpness (dataio/sharpness.py) and its fingerprint (a
     64-bit difference hash: each bit says whether a pixel of a 9x8 thumbnail is brighter than its right neighbour)."""
     import cv2
     gray = cv2.imread(str(image), cv2.IMREAD_GRAYSCALE)
-    h, w = gray.shape
-    small = cv2.resize(gray, (SHARPNESS_WIDTH, max(1, round(h * SHARPNESS_WIDTH / w))), interpolation=cv2.INTER_AREA)
     thumb = cv2.resize(gray, (9, 8), interpolation=cv2.INTER_AREA)
     bits = (thumb[:, 1:] > thumb[:, :-1]).flatten()
-    return cv2.Laplacian(small, cv2.CV_64F).var(), int("".join("1" if b else "0" for b in bits), 2)
+    return sharpness(gray), int("".join("1" if b else "0" for b in bits), 2)

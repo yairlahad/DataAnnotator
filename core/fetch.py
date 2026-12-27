@@ -1,4 +1,4 @@
-"""Fetch: add the source's new images, with any annotations they already have, to the collection, and describe each
+"""Fetch: add the sources' new images, with any annotations they already have, to the collection, and describe each
 of its recordings once (its recording.json, kept in the collection).
 
 Where and what the images are is dataio's job (dataio/__init__.py); this step only turns each into a record. Every
@@ -18,17 +18,35 @@ from core.schema import Annotation, Box, ImageRecord
 
 COPIES = "images"  # the cache's folder for images copied from folders: <id>/<its name>, one per image
 META_SETTINGS = ("meta", "path_meta", "name_meta", "lookups")  # source keys that describe images (core/meta.py)
+NOT_READ = ("description",)  # source keys for people only (menu, collection.json): no part of reading the images
 
 
 def fetch(cfg):
-    """Bring the source's new images into the collection."""
-    source = dict(cfg["source"])
+    """Bring the new images of every source into the collection. One of several that cannot be read does not stop the
+    others: returns what went wrong, a line per such source; when none can be read the error is raised."""
+    source = {k: v for k, v in cfg["source"].items() if k not in NOT_READ}
     meta_settings = {k: source.pop(k) for k in META_SETTINGS if k in source}
-    store = config.store(cfg)
-    n = add_images(store, {**meta_settings, "collection": cfg["name"]}, getpass.getuser(),
-                   in_use=images_of_others(cfg), **source)
-    print(", ".join(f"{k} {v}" for k, v in n.items() if v or k == "added") + " images", flush=True)
+    places, store, in_use = config.sources(source), config.store(cfg), images_of_others(cfg)
+    earlier, problems = set(), []
+    for i, place in enumerate(places):
+        try:
+            n = add_images(store, {**meta_settings, "collection": folder_name(cfg["name"], i)}, getpass.getuser(),
+                           in_use=in_use, earlier=earlier, **{**source, "path": place})
+        except Exception as err:
+            problems.append(f"could not read {place}: {err}")
+            if len(problems) == len(places):
+                raise
+            print(problems[-1], flush=True)
+            continue
+        print(", ".join(f"{k} {v}" for k, v in n.items() if v or k == "added") + " images", flush=True)
     store.save_recordings(describe_recordings(store.records(), cfg["name"], source.get("cache", "cache")))
+    return problems
+
+
+def folder_name(collection, i):
+    """What the i-th source's plain images are exported under: a folder per source, as two may hold the same file
+    names. The first keeps the collection's own name."""
+    return f"{collection}_{i + 1}" if i else collection
 
 
 def describe_recordings(records, collection, cache):
@@ -72,14 +90,16 @@ def to_annotation(a, made_by, status):
     return Annotation(a.label, Box(a.x, a.y, a.w, a.h), 1.0, made_by, status)
 
 
-def add_images(collection, meta_settings, user, imported="auto", in_use=frozenset(), every=100, **source):
+def add_images(collection, meta_settings, user, imported="auto", in_use=frozenset(), earlier=None, every=100, **source):
     """Save a record for every new source image, with its meta (core/meta.py, from meta_settings); imported is the
     review status of annotations it already has (auto: check them, accepted: trust them). Images already there only
     get their meta refreshed, and their file copied into the cache when it was not yet. When the frame picking changed, frames of these videos no longer picked are removed,
-    record and frame file to free the space (unless in_use: files other collections still show). Returns counts: added,
+    record and frame file to free the space (unless in_use: files other collections still show). earlier: ids of images the
+    sources before this one brought, left as they are; this source's are added to it. Returns counts: added,
     refreshed, removed. Prints how many images it has read every `every` images (the GUI shows it)."""
     made_by = f"import:{source.get('annotations')}"
     n = {"added": 0, "refreshed": 0, "removed": 0}
+    earlier = set() if earlier is None else earlier
     seen, videos, cache = set(), set(), source.get("cache", "cache")
     for img in dataio.read(**source):
         rid = image_id(img.path)
@@ -88,6 +108,8 @@ def add_images(collection, meta_settings, user, imported="auto", in_use=frozense
             print(f"{len(seen)} images read", flush=True)
         if "frame" in img.source:
             videos.add(img.source.get("path"))
+        if rid in earlier:
+            continue
         full_meta = image_meta.of(img.source, **meta_settings)
         path = str(kept(img.path, rid, cache))
         if collection.has(rid):
@@ -104,9 +126,10 @@ def add_images(collection, meta_settings, user, imported="auto", in_use=frozense
         n["added"] += 1
     for record in collection.records():
         src = record.meta.get("source", {})
-        if "frame" in src and src.get("path") in videos and record.id not in seen:
+        if "frame" in src and src.get("path") in videos and record.id not in seen and record.id not in earlier:
             drop_frame(collection, record, in_use)
             n["removed"] += 1
+    earlier |= seen
     return n
 
 

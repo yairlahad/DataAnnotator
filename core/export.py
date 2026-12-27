@@ -250,9 +250,8 @@ def collection_info(name, records, recordings, source):
     recording.json: a collection may join flights of any company, site or drone."""
     models = sorted({a.made_by.split(":")[0] for r in records for a in r.annotations if not a.made_by.startswith("human")})
     people = sorted({h["by"] for r in records for h in r.history if not h.get("event")})
-    links = source.get("path", [])
     return {"collection": name, **({"description": source["description"]} if source.get("description") else {}),
-            "links": links if isinstance(links, list) else [links],
+            "links": config.sources(source),
             "labels": f"{', '.join(models) or 'no model'} pre-labels, checked by hand in DataAnnotator",
             "checked_by": people, "exported": datetime.now().isoformat(timespec="minutes"),
             "exported_by": getpass.getuser(), "recordings": len(recordings),

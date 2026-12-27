@@ -54,6 +54,11 @@ class Jobs:
             raise ValueError(f"{name} is already running {self.jobs[name].step}")
         self.jobs[name] = Job(steps, config, args)
 
+    def rename(self, name, new_name):
+        """Keep a renamed collection's last job under its new name."""
+        if name != new_name and name in self.jobs:
+            self.jobs[new_name] = self.jobs.pop(name)
+
     def busy(self, name):
         """True while the collection has a job running: its images are being written, so it is not reviewed."""
         return name in self.jobs and self.jobs[name].running

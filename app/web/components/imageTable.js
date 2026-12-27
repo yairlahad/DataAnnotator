@@ -1,4 +1,4 @@
-// The image table of the review page: its Active / Todo / Done / Deleted filter, the search box, sortable columns,
+// The image table of the review page: its Active / Todo / Done / Deleted filter, recording selector, search box, sortable columns,
 // and the cells the image panel shows too (doubt, why deleted).
 import { $, S } from "../lib/state.js";
 import { actions, esc, table } from "../lib/ui.js";
@@ -7,6 +7,7 @@ import { TIPS } from "./tips.js";
 import { open, restoreImage } from "../api/collection.js";
 import { renderPlayer } from "./player.js";
 import { refreshExport } from "./exportButtons.js";
+import { bindRecordings, inRecording, renderRecordings } from "./recordingPick.js";
 
 const FILTERS = ["active", "todo", "done", "deleted"];
 const STATUS_ORDER = { new: 0, editing: 1, done: 2, deleted: 3 };
@@ -16,12 +17,12 @@ const SORT_KEYS = {  // table column -> the value it sorts by
 };
 
 export function shownImages() {
-  // The image list after the filter and the search text, sorted by the clicked column if any. Deleted images show
+  // The image list after the filter, the recording picked and the search text, sorted by the clicked column if any. Deleted images show
   // only under Deleted.
   const text = S.search.toLowerCase();
   const keep = q => S.filter === "deleted" ? !live(q)
     : live(q) && (S.filter === "active" || (S.filter === "done") === (q.status === "done"));
-  const rows = S.queue.filter(q => keep(q) && q.name.toLowerCase().includes(text));
+  const rows = S.queue.filter(q => keep(q) && inRecording(q) && q.name.toLowerCase().includes(text));
   if (!S.sort) return rows;
   const key = SORT_KEYS[S.sort.col], dir = S.sort.dir;
   return rows.sort((p, q) => (key(p) > key(q) ? 1 : key(p) < key(q) ? -1 : 0) * dir);
@@ -67,8 +68,9 @@ function statusCell(q) {
 export function renderImages() {
   // The filter buttons with their counts, and the image table: name, boxes, doubt 0-100 (why, under Deleted), status.
   S.sameParts = sameParts(S.queue.map(q => q.name));
-  const kept = S.queue.filter(live), done = kept.filter(q => q.status === "done").length;
-  const n = { active: kept.length, todo: kept.length - done, done, deleted: S.queue.length - kept.length };
+  const all = S.queue.filter(inRecording), kept = all.filter(live), done = kept.filter(q => q.status === "done").length;
+  const n = { active: kept.length, todo: kept.length - done, done, deleted: all.length - kept.length };
+  renderRecordings();
   $("filters").innerHTML = FILTERS.map(f => `<button class="${S.filter === f ? "on" : ""}" data-action="filter" data-f="${f}">
     ${f[0].toUpperCase() + f.slice(1)} <span>${n[f]}</span></button>`).join("");
   const deleted = S.filter === "deleted", shown = shownImages();
@@ -83,12 +85,19 @@ export function renderImages() {
 }
 
 export function findRow() {
-  // Scroll the table to the open image's row (clearing a filter or search that hides it) and flash it.
+  // Scroll the table to the open image's row (clearing a filter, recording or search that hides it) and flash it.
   let row = document.querySelector("#images .img.cur");
-  if (!row) { S.filter = "active"; S.search = ""; $("search").value = ""; renderImages(); row = document.querySelector("#images .img.cur"); }
+  if (!row) { S.filter = "active"; S.recording = S.search = ""; $("search").value = ""; renderImages(); row = document.querySelector("#images .img.cur"); }
   row.scrollIntoView({ block: "center", behavior: "smooth" });
   row.classList.add("flash");
   setTimeout(() => row.classList.remove("flash"), 1200);
+}
+
+function recordingPicked() {
+  // Show the recording's images, opening its first one unless the open one is in it.
+  renderImages();
+  const shown = shownImages();
+  if (shown.length && !shown.some(q => q.id === S.rec.id)) open(shown[0].id);
 }
 
 export function bindImageTable() {
@@ -99,6 +108,7 @@ export function bindImageTable() {
     sort: el => { S.sort = nextSort(el.dataset.sort); renderImages(); },
   });
   actions($("filters"), { filter: el => { S.filter = el.dataset.f; renderImages(); } });
+  bindRecordings(recordingPicked);
   $("search").addEventListener("input", e => { S.search = e.target.value; renderImages(); });
   $("search").addEventListener("keydown", e => {
     if (e.key === "Enter") { const q = shownImages()[0]; if (q) open(q.id); e.target.blur(); }

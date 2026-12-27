@@ -8,6 +8,7 @@ import { TIPS } from "./tips.js";
 import { api, loadQueue, open, restoreImage } from "../api/collection.js";
 import { fit, render, zoomTo } from "../editor/canvas.js";
 import { complete, restore } from "../editor/edit.js";
+import { recordingLabel, recordings } from "./recordingPick.js";
 import { doubtCell, findRow, neighbour, reasonCell } from "./imageTable.js";
 
 const COUNTS = {  // box review state -> name on the panel, and what it means
@@ -25,6 +26,7 @@ export function renderCurrent() {
     <div class="title"><span class="link name" data-action="find" title="${esc(stem(name))}">${esc(shortName(name))}</span>
       ${deleted ? `<span class="doubt">${reasonCell(q)}</span>` : `<span class="doubt" data-tip="Doubt: ${TIPS.doubt}">${doubtCell(q.doubt)}</span>`}
       <span class="state ${q.state}" data-tip="${TIPS.status}">${q.state || ""}</span></div>
+    ${q.recording && recordings().length > 1 ? `<div class="muted small" title="${esc(q.recording)}">${esc(recordingLabel(q.recording))}</div>` : ""}
     <div class="counts">${Object.entries(COUNTS).map(([st, [label, tip]]) =>
       `<div class="count ${S.list === st ? "on" : ""}" data-action="count" data-st="${st}" data-tip="${tip}">
          <b style="color:${STATUS[st]}">${count(st)}</b><span>${label}</span></div>`).join("")}</div>

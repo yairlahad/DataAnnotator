@@ -18,9 +18,11 @@ from app.server import PORT, serve
 
 def prepare(cfg):
     """Fetch, filter, then annotate: what a new collection runs before it can be reviewed."""
-    fetch(cfg)
+    problems = fetch(cfg)
     filter_images(cfg)
     annotate(cfg)
+    if problems:
+        raise ValueError("the other sources are ready, but " + "; ".join(problems))
 
 
 COMMANDS = {  # the flow, in order

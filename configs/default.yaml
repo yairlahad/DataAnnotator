@@ -19,6 +19,7 @@ collection:
 # Where the images come from (used by fetch).
 source:
   path: /path/to/images             # a folder, or a MinIO console link in quotes (login: MINIO_HANGAR_USER / _PASSWORD)
+                                    # several: a list, [first, second]; the settings below hold for all
   media: images                    # images | video
   cache: ./cache                   # MinIO downloads, video frames, copies of folder images; records point here, keep it
   description: night rows, heavy shade  # optional: a line on what these images are (menu, collection.json)
@@ -31,7 +32,7 @@ source:
 # A flight video from MinIO instead:
 #   path: "http://hangar.local:9001/browser/<bucket>/<flight folder>"
 #   media: video
-#   frames: {per_second: 1}        # keep about 1 frame per second of video
+#   frames: {per_second: 1, sharpest_of: 5}  # keep about 1 frame per second of video, each the sharpest of 5 there
 #   include: "*_C.avi"            # only files with a matching name (here the colour video)
 #   (company, site, field, date, drone, flight, start time and country come from the MinIO path: core/meta.py)
 # A local folder can describe itself the same way (see core/meta.py):
@@ -44,8 +45,9 @@ source:
 #   imported: auto                 # auto: check its boxes in review; accepted: trust them
 
 # The labels of this collection, in export order (class 0, 1, ...). The GUI and export use them.
-# The filter step moves blurry images and near-copies to Deleted, restorable (defaults in core/filter.py):
-# filters: {blur: 0.5, copies: 6}   # 0 turns one off
+# The filter step moves blurry images, near-copies and (when set) a flight's takeoff and landing to Deleted, restorable
+# (defaults in core/filter.py):
+# filters: {blur: 0.5, copies: 6, takeoff: 1}   # 0 turns one off
 
 classes: [orange]
 

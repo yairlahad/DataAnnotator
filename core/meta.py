@@ -11,14 +11,17 @@ Images from MinIO follow the company's flight folders, so for them the three def
 """
 import json
 import re
+from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 # How the company stores flights on MinIO, e.g. LDC/Monte.Belo.Farm/Orange.Valencia.415/2026-10-27/mpu-602/r433/3/10/
 # vid_261027_184323_C.avi (checked on the gcs-downloaded bucket, 2026-12-10: LDC, Mesfruits, Rivoira).
 MINIO_PATH = "{company}/{site}/{field}/{date}/{unit}/{drone}/{flight}/{segment}"
 MINIO_NAME = "vid_*_{time}_*"  # the video's start time, e.g. 184323
 COUNTRIES = {"LDC": "brazil", "Rivoira": "italy", "Mesfruits": "france"}  # company -> country (RND mixes countries)
+TIMEZONES = {"brazil": "America/Sao_Paulo", "italy": "Europe/Rome", "france": "Europe/Paris"}  # country -> its farms' time zone
 MINIO_LOOKUPS = {"country": {"from": "company", "values": COUNTRIES}}
 # A video's folder name in the data root's layout (its README.md): <drone>_<flight>_<segment>_vid_<YYMMDD>_<HHMMSS>,
 # X for a part not known. The file name already carries vid_<YYMMDD>_<HHMMSS>, after it the channel (_C colour).
@@ -100,6 +103,12 @@ def flight_folder(source):
     return "/".join(source.get("path", "").split("/")[:len(MINIO_PATH.split("/")) - 1])
 
 
+def video_file(cache, source):
+    """The video on this machine that a frame was cut from (its meta's source)."""
+    path = Path(source.get("path", ""))
+    return Path(cache) / "minio" / source.get("bucket", "") / path if source.get("type") == "minio" else path
+
+
 def camera(cache, source):
     """The camera that took a MinIO flight's frames, from the flight's systemConfig.json in the cache (fetch downloads
     it): its type, resolution and frame rate; None when it is not there."""
@@ -140,6 +149,18 @@ def tags(cache, source):
     return found
 
 
+def local_time(date, time, country):
+    """When a recording started at the farm, e.g. "2026-12-02 17:12", from its file name's date and time (the drone's
+    clock, UTC); "" when they are no date and time, or the country's time zone is not known."""
+    if country not in TIMEZONES:
+        return ""
+    try:
+        utc = datetime.strptime(f"{date} {time}", "%Y-%m-%d %H%M%S").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return ""
+    return utc.astimezone(ZoneInfo(TIMEZONES[country])).strftime("%Y-%m-%d %H:%M")
+
+
 def recording(metas, cache):
     """A recording (one video of one segment of a drone's flight, or a folder of images) as its images' metas tell
     it: where and how it was made, where it is stored, its camera and the events tagged during it. Export writes it
@@ -153,9 +174,12 @@ def recording(metas, cache):
     return {**{k: v for k, v in meta.items() if k not in ("source", "video", "fruit", "time")},
             **({"time": f"{time[:2]}:{time[2:4]}:{time[4:6]}" if len(time) == 6 and time.isdigit() else time}
                if time else {}),
+            **({"local_time": local} if (local := local_time(meta.get("date"), time, meta.get("country"))) else {}),
             src.get("type", "source"): "/".join(filter(None, [src.get("bucket"), where])),
             **({"duration_s": round(src["frames"] / src["fps"], 1)} if "fps" in src and src.get("frames") else {}),
-            "frames_picked": (f"every {src['frame_step']}th frame of a {src['fps']:g} fps video; frame = frame number"
+            "frames_picked": (f"every {src['frame_step']}th frame of a {src['fps']:g} fps video"
+                              + (f", the sharpest of {src['sharpest_of']} there" if "sharpest_of" in src else "")
+                              + "; frame = frame number"
                               if "fps" in src else "images, not video frames: one folder, never split"),
             "camera": camera(cache, src), "flight_zone": flight_zone(cache, src, meta.get("drone")),
             "tags": tags(cache, src)}

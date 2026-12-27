@@ -68,7 +68,6 @@ Today export writes straight to the share, so it needs the VPN. Split when offli
 - Move the repo to the `teveltech` GitHub org, then add the CI workflow that publishes the image to JFrog
   (as `algo-investigation-tools/.github/workflows/docker-template.yml`) and make `run.sh` pull it before building.
 - Move dataio/ (the data fetcher) to its own repo so ObjectDetection can share it.
-- Several links in one collection (e.g. a few flights): `source.path` as a list that fetch reads in turn, and a way
-  to add links in New collection. Export and the menu already work per recording, and collection.json lists links.
+- Two local videos of the same name from two folders share one export folder, so export refuses them.
 - GUI: an Update button in a collection's menu (fetch new images, annotate them); meta fields in New collection for a
   local folder (company, site, date).
