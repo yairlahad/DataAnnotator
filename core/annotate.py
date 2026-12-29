@@ -65,7 +65,7 @@ def annotate_one(annotator, record):
     return len(found)
 
 
-def draw_boxes(annotator, collection, signed, every=50):
+def draw_boxes(annotator, collection, signed, every=1):
     """Annotate every image still "todo" that the annotator settings signed have not drawn on; prints progress every
     `every` images. Returns (images, boxes added)."""
     todo = [r for r in collection.records() if r.status == "todo" and r.annotated_by != signed]

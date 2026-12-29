@@ -58,7 +58,7 @@ annotator:
   text_threshold: 0.25
   confidence: 0.35                # boxes scoring below this count as unsure; doubt = share of unsure boxes
   prompts:                        # per class: the text the model looks for, and the lowest score it keeps
-    orange: {prompt: orange, threshold: 0.2}   # 0.35 misses small fruit; 0.15 adds leaves
+    orange: {prompt: orange fruit, threshold: 0.2}   # 0.35 misses small fruit; 0.15 adds leaves
 
 # Where the finished collection goes (used by export). New collections are exported into the company's training
 # data: <DATA_ROOT>/<task>/<fruit>/<pool|test>/<collection> (core/export.py); exporting again replaces it.
