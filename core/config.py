@@ -76,10 +76,10 @@ def write(path, cfg):
 
 
 def new(folder, name, places, media, task, fruit, per_second=None, filters=None, description="",
-        annotator=None, values=None):
+        annotator=None):
     """Write the config of a new collection from the template and return its path; places are the links or folders
     its images come from, per_second is the frame rate kept from a video, filters the image filters on or off ({"blur": False}), description a line on what its images are,
-    annotator the one that draws its boxes (the template's unless given) with its tunable values.
+    annotator the one that draws its boxes (the template's unless given).
     Pool or test is left to its first export. ValueError for a bad name, a name already taken, no place, or an unknown task or
     fruit."""
     path = Path(folder) / f"{name}.yaml"
@@ -92,7 +92,6 @@ def new(folder, name, places, media, task, fruit, per_second=None, filters=None,
     cfg = load(Path(folder) / f"{TEMPLATE}.yaml")
     cfg.pop("_file")
     label = FRUITS[fruit]
-    threshold = next(iter(cfg["annotator"]["prompts"].values())).get("threshold")
     cfg.update(name=name, classes=[label])
     cfg["collection"]["path"] = f"collections/{name}"
     cfg["source"] = {"path": source_path,
@@ -104,9 +103,9 @@ def new(folder, name, places, media, task, fruit, per_second=None, filters=None,
     if media == "video":
         cfg["source"]["frames"] = {"per_second": float(per_second or DEFAULT_PER_SECOND), "sharpest_of": SHARPEST_OF}
     switch_filters(cfg, filters)
-    cfg["annotator"]["prompts"] = {label: {"prompt": label, "threshold": threshold}}
+    cfg["annotator"]["prompts"] = {label: {"prompt": label}}
     if annotator:
-        cfg["annotator"] = annotators.switched(cfg["annotator"], cfg["classes"], annotator, values or {})
+        cfg["annotator"] = annotators.switched(cfg["annotator"], cfg["classes"], annotator)
     # The fruit folder's README: frame + YOLO .txt + metadata.json per video folder (core/meta.py names it)
     cfg["export"].update(out=f"{share.DATA_ROOT}/{task}/{fruit}/{PART}/{name}", formats=["yolo"], layout="{video}")
     cfg["export"].pop("part", None)

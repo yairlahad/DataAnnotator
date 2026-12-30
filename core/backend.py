@@ -8,7 +8,7 @@ import os
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from core import annotators, config, export, meta as image_meta, review, share
+from core import annotate, annotators, config, export, meta as image_meta, review, share
 from core.rename import rename
 from dataio.sources import minio
 from core.filter import FILTERS
@@ -58,11 +58,12 @@ def images_in(cfg, records):
 
 
 def row(cfg, record):
-    """One line of the image table: name, recording (its folder in the export), box count, doubt, review state, and why
+    """One line of the image table: name, recording (its folder in the export), shown box count, doubt, review state, and why
     when deleted."""
+    start = annotators.threshold(cfg["annotator"])
     return {"id": record.id, "name": Path(record.path).name, "recording": image_meta.recording_id(record.meta, cfg["name"]),
-            "boxes": sum(a.status != "rejected" for a in record.annotations),
-            "doubt": round(review.doubt(record, confidence(cfg)), 3), "status": record.status, "state": review.state(record),
+            "boxes": sum(a.status != "rejected" for a in review.shown(record, start)),
+            "doubt": round(review.doubt(record, confidence(cfg), start), 3), "status": record.status, "state": review.state(record),
             **(review.deletion(record) or {})}
 
 
@@ -157,9 +158,11 @@ class Backend:
         return {**overview(cfg, store.records()), **export_state(cfg, store)}
 
     def describe(self, name):
-        """A collection for its review page: classes, reviewing user, where it comes from and its export state."""
+        """A collection for its review page: classes, reviewing user, where its confidence bars start and end, where
+        it comes from and its export state."""
         cfg, store = self.opened(name)
         return {"classes": list(cfg["classes"]), "user": cfg.get("user") or self.user,
+                "threshold": annotators.threshold(cfg["annotator"]), "lowest": annotators.LOWEST,
                 "collection": {**info(cfg), "path": cfg["collection"].get("path", "")},
                 **export_state(cfg, store)}
 
@@ -170,10 +173,10 @@ class Backend:
                 "annotator": annotators.described(cfg["annotator"]), **export_state(cfg, store)}
 
     def create(self, name, places, media, task, fruit, per_second=None, filters=None, description="",
-               annotator=None, values=None):
+               annotator=None):
         """A new collection's config file (its images still to fetch and annotate); ValueError when it cannot be."""
         return config.new(self.configs, name, places, media, task, fruit, per_second, filters, description,
-                          annotator, values)
+                          annotator)
 
     def settings(self, name):
         """What the Edit form shows of a collection: everything it was made with, as New collection asks it."""
@@ -188,16 +191,18 @@ class Backend:
 
     def edit(self, name, changes):
         """Change a collection as the Edit form asks (changes: any of name, description, sources, per_second, filters,
-        annotator with its values), all or, on a ValueError, nothing. Returns its config's path and which changes need
+        annotator), all or, on a ValueError, nothing. Returns its config's path and which changes need
         its images prepared again ("sources", "rate", "takeoff", "filters", "annotator")."""
         cfg, store = self.opened(name)
         path, new_name = Path(cfg["_file"]), changes.get("name", name)
         before = path.read_text()
         try:
             changed = self.set_images(name, changes)
-            if "annotator" in changes and config.set_section(self.configs, name, "annotator", lambda c: annotators.switched(
-                    c["annotator"], c["classes"], changes["annotator"], changes["values"]))[1]:
-                changed.append("annotator")
+            if "annotator" in changes:
+                config.set_section(self.configs, name, "annotator", lambda c: annotators.switched(
+                    c["annotator"], c["classes"], changes["annotator"]))
+                if annotate.pending(self.opened(name)[0], store):
+                    changed.append("annotator")
             if "description" in changes:
                 config.set_section(self.configs, name, "source", lambda c: config.described(c["source"], changes["description"]))
             if new_name != name:
@@ -252,10 +257,10 @@ class Backend:
 
     def complete_all(self, name):
         """Complete every image still in review; how many were."""
-        store = self.opened(name)[1]
+        cfg, store = self.opened(name)
         left = review.unfinished(store.records())
         for r in left:
-            store.save(review.complete(r, self.user))
+            store.save(review.complete(r, self.user, annotators.threshold(cfg["annotator"])))
         return len(left)
 
     # Images
@@ -263,7 +268,7 @@ class Backend:
     def queue(self, name):
         """The review queue: every image's table line, most doubtful first."""
         cfg, store = self.opened(name)
-        return [row(cfg, r) for r in review.queue(store.records(), confidence(cfg))]
+        return [row(cfg, r) for r in review.queue(store.records(), confidence(cfg), annotators.threshold(cfg["annotator"]))]
 
     def image_row(self, name, image_id):
         """One image's table line."""
@@ -277,11 +282,18 @@ class Backend:
         """Where the image itself is."""
         return self.record(name, image_id)[1].path
 
-    def save_image(self, name, image_id, annotations, status):
-        """Save a person's version of the image's boxes and state; the record as saved."""
+    def save_image(self, name, image_id, annotations, status, threshold=None):
+        """Save a person's version of the image's boxes, state and threshold (None: the collection's), and the
+        record as saved. A threshold newly picked is where the collection's bars start from now on."""
         store, r = self.record(name, image_id)
+        if threshold is not None and not 0 <= threshold <= 1:
+            raise ValueError("a threshold is between 0 and 1")
+        if threshold not in (None, r.threshold):
+            config.set_section(self.configs, name, "annotator", lambda c: {**c["annotator"], "threshold": threshold})
+        if status == "done" and threshold is None:
+            threshold = annotators.threshold(self.opened(name)[0]["annotator"])
         anns = from_dict({**to_dict(r), "annotations": annotations}).annotations
-        r = review.save(r, anns, status, self.user)
+        r = review.save(r, anns, status, self.user, threshold)
         store.save(r)
         return to_dict(r)
 

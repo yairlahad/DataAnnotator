@@ -52,7 +52,7 @@ The model uses the GPU when one is reachable, else the CPU.
 ## Good to know
 
 - **Settings**: every collection, also one made in the browser, is its file `configs/<collection>.yaml`. Change the
-  prompt or the model's threshold there, then `make annotate <collection>`: the model runs again only on images still
+  prompt there, then `make annotate <collection>`: the model runs again only on images still
   in review that these settings have not annotated, so work already done stays.
 - **Where your work is**: `collections/<collection>/`, one file per image, saved on every edit. It is on this computer
   only, so copy it (with `configs/`) somewhere safe; shared storage is planned

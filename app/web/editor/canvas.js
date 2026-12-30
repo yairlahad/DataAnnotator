@@ -1,5 +1,7 @@
 // The image and its boxes on the canvas: zoom and pan, drawing, and what is under the mouse.
 import { $, S, STATUS } from "../lib/state.js";
+import { hidden } from "../lib/threshold.js";
+import { renderBar } from "../components/confidenceBar.js";
 import { renderPlayer } from "../components/player.js";
 
 export const canvas = $("view");
@@ -32,8 +34,9 @@ export function resizeCanvas() {
 }
 
 export function visible() {
-  // Indexes of the boxes shown: removed ones only when asked.
-  return S.rec.annotations.map((a, i) => i).filter(i => S.showRejected || S.rec.annotations[i].status !== "rejected");
+  // Indexes of the boxes shown: those the confidence bar does not hide, removed ones only when asked.
+  const shown = a => !hidden(a) && (S.showRejected || a.status !== "rejected");
+  return S.rec.annotations.map((a, i) => i).filter(i => shown(S.rec.annotations[i]));
 }
 
 export function byScore() {
@@ -42,7 +45,7 @@ export function byScore() {
 }
 
 export function render() {
-  // Image, boxes, the box being drawn, and the image number in the top bar.
+  // Image, boxes, the box being drawn, the image number in the top bar and the confidence bar.
   if (!S.rec || !S.img || !S.img.complete) return;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -54,6 +57,7 @@ export function render() {
   if (S.sel >= 0) drawBox(S.rec.annotations[S.sel], true);
   if (S.drag && S.drag.mode === "new") drawBox({ shape: S.drag.box, status: "edited", score: 1 }, true);
   renderPlayer();
+  renderBar();
 }
 
 function drawBox(a, selected) {

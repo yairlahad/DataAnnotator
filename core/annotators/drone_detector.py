@@ -18,26 +18,14 @@ MODELS = Path(share.DATA_ROOT).parent / "trt_models_versioning"  # the share's m
 MODEL = "rfdetr_nano_1"  # what production uses for oranges (2026-12-27)
 CACHE = Path(__file__).resolve().parents[2] / "cache/models"
 CLASSES = ["orange"]  # what it was trained on
-DEFAULT_THRESHOLD = 0.5  # as on the drone (the model's config.json)
 SAME_BOX_IOU = 0.5  # of two boxes overlapping more than this, the better one is kept, as on the drone
-TUNABLE = {"threshold": {"label": "Threshold", "min": 0.05, "max": 0.95, "step": 0.05}}
 
 
 def defaults(classes):
     """Its settings for a collection of these classes; ValueError when it was not trained on them."""
     if list(classes) != CLASSES:
         raise ValueError(f"the drone detector finds only {', '.join(CLASSES)}, not {', '.join(classes)}")
-    return {"model": MODEL, "threshold": DEFAULT_THRESHOLD}
-
-
-def tuned(settings):
-    """The values of TUNABLE in its settings."""
-    return {"threshold": settings.get("threshold", DEFAULT_THRESHOLD)}
-
-
-def tune(settings, values):
-    """Its settings with the values of TUNABLE set."""
-    return {**settings, "threshold": float(values["threshold"])}
+    return {"model": MODEL}
 
 
 def local(model):
@@ -79,6 +67,6 @@ class DroneDetector:
                 for i in best if found[i, 2] > 0 and found[i, 3] > 0]
 
 
-def create(model=MODEL, threshold=DEFAULT_THRESHOLD):
-    """The drone's orange detector; model: another ONNX file with the same interface."""
+def create(threshold, model=MODEL):
+    """The drone's orange detector, keeping boxes from this score up; model: another ONNX file with the same interface."""
     return DroneDetector(model, threshold)

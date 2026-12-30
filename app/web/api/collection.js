@@ -10,10 +10,10 @@ export const api = (path, opts) => request(`/collections/${S.collection}` + path
 let saving = Promise.resolve();  // the last save sent: the next one waits for it, so saves reach the server in order
 
 export async function save() {
-  // Send the open image's boxes and status as they are now; the server stamps who changed what. Saves go one at a
+  // Send the open image's boxes, status and threshold as they are now; the server stamps who changed what. Saves go one at a
   // time, and the server's copy replaces ours only if nothing changed meanwhile, so a slow save never undoes a newer edit.
   const edit = ++S.edits, id = S.rec.id;
-  const json = { annotations: S.rec.annotations, status: S.rec.status };
+  const json = { annotations: S.rec.annotations, status: S.rec.status, threshold: S.rec.threshold };
   flash("saving…");
   const sent = saving.then(() => api(`/images/${id}`, { method: "PUT", json }));
   saving = sent.catch(() => {});
@@ -70,7 +70,7 @@ export async function open(id) {
   if ((S.rec.status === "deleted") !== (S.filter === "deleted")) S.filter = S.rec.status === "deleted" ? "deleted" : "active";  // its row in view
   if (S.recording && !S.queue.some(q => q.id === id && q.recording === S.recording)) S.recording = "";  // its recording too
   history.replaceState(null, "", `#${id}`);
-  S.sel = -1; S.undo = []; S.redo = []; S.list = null;
+  S.sel = -1; S.preview = null; S.undo = []; S.redo = []; S.list = null;
   const img = S.img = new Image();
   img.onload = () => { if (S.img === img) { fit(); render(); renderCurrent(); } };  // not a picture since replaced
   S.img.src = `/api/collections/${S.collection}/images/${id}/file`;

@@ -67,6 +67,10 @@ canvas { display: block; width: 100%; height: 100%; }
 /* right sidebar */
 #side { background: #fff; border-left: 1px solid #d9d9d9; display: flex; flex-direction: column; min-height: 0; }
 #images { flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding: 0 4px 0 var(--edge); margin-right: 16px; }  /* thin scrollbar 4px off the table, then a 16px gap to the screen edge */
+#confidenceBar { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; }
+#confidence { flex: 1; min-width: 0; accent-color: #1890ff; }
+#confidenceValue { width: 28px; }
+#confidenceCount { min-width: 48px; text-align: right; }
 #recording { margin: 10px var(--edge) 0; height: 30px; padding: 0 6px; border: 1px solid #d9d9d9; border-radius: 4px; background: #fff; }
 #search { margin: 10px var(--edge) 4px; height: 30px; padding: 0 8px; border: 1px solid #d9d9d9; border-radius: 4px; }
 #search:focus { outline: none; border-color: #1890ff; }
@@ -95,7 +99,7 @@ canvas { display: block; width: 100%; height: 100%; }
 .meter i { position: absolute; left: 0; top: 0; bottom: 0; }
 .meter b { position: relative; display: block; line-height: 18px; text-align: center; font-size: 11px; font-weight: 600;
            color: #262626; text-shadow: 0 0 3px #fff; }
-#current { padding: 12px var(--edge); border-bottom: 1px solid #f0f0f0; }
+#working { padding: 12px var(--edge); border-bottom: 1px solid #f0f0f0; }  /* the open image: its panel and confidence bar */
 /* the counts' four columns: name over the first two, doubt or reason over the third, status over the fourth */
 #current .title { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; align-items: center; margin-bottom: 10px;
                   font-size: 15px; font-weight: 600; line-height: 20px; }

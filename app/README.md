@@ -50,5 +50,5 @@ the page: list collections, read their images and boxes, and save reviewed ones.
     GET    /settings               what it was made with
     GET    /images                 its images, with doubt and status
     GET    /images/<id>            one image with its boxes (/file: the picture)
-    PUT    /images/<id>            save its boxes and status
+    PUT    /images/<id>            save its boxes, status and threshold
     DELETE /images/<id>            delete it (/restore brings it back)

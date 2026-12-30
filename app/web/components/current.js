@@ -3,6 +3,7 @@
 import { $, S, STATUS, editable } from "../lib/state.js";
 import { actions, esc } from "../lib/ui.js";
 import { dialog } from "./dialog.js";
+import { hidden } from "../lib/threshold.js";
 import { shortName, stem } from "../lib/names.js";
 import { TIPS } from "./tips.js";
 import { api, loadQueue, open, restoreImage } from "../api/collection.js";
@@ -20,7 +21,7 @@ const COUNTS = {  // box review state -> name on the panel, and what it means
 
 export function renderCurrent() {
   // Draw the panel for the open image.
-  const r = S.rec, q = S.queue.find(x => x.id === r.id) || {}, count = st => r.annotations.filter(a => a.status === st).length;
+  const r = S.rec, q = S.queue.find(x => x.id === r.id) || {}, count = st => r.annotations.filter(a => a.status === st && !hidden(a)).length;
   const name = r.path.split("/").pop(), deleted = r.status === "deleted";
   $("current").innerHTML = `
     <div class="title"><span class="link name" data-action="find" title="${esc(stem(name))}">${esc(shortName(name))}</span>
@@ -59,7 +60,7 @@ function eventText(h) {
 
 function boxList(status) {
   // The open image's boxes in one review state: click a row to zoom to it; removed boxes can be restored.
-  const rows = S.rec.annotations.map((a, i) => [a, i]).filter(([a]) => a.status === status);
+  const rows = S.rec.annotations.map((a, i) => [a, i]).filter(([a]) => a.status === status && !hidden(a));
   if (!rows.length) return `<div class="boxlist muted">No ${COUNTS[status][0].toLowerCase()} boxes.</div>`;
   return `<div class="boxlist">${rows.map(([a, i]) => `<div class="boxrow ${i === S.sel ? "sel" : ""}" data-action="box" data-i="${i}">
       <span>#${i + 1}</span><span>${a.score < 1 ? a.score.toFixed(2) : ""}</span>

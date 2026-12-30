@@ -5,18 +5,22 @@
 
 An annotator only predicts; which images to run on and how its boxes join the existing ones is core/annotate.py's job.
 
-Besides create(**settings), each module tells the app (the collection form) what a person may change,
-so a new annotator file shows up there with its own fields:
+Besides create(threshold, **settings), each module tells the app (the collection form) how to use it, so
+a new annotator file shows up there:
     LABEL                its name for a person
-    TUNABLE              {key: {label, min, max, step}}, one field each
     defaults(classes)    its settings for a collection, when picked in place of another annotator;
                          ValueError when it cannot find these classes
-    tuned(settings)      the TUNABLE values its settings hold
-    tune(settings, values)   its settings with those values set
+
+Any annotator draws every box scoring from LOWEST up. The collection's threshold (the annotator section of its config) is
+only where each image's confidence bar starts in review (core/review.py): the value last picked on one, START at first.
 """
 from typing import Protocol
 
 from core import plugins
+
+
+LOWEST = 0.1  # the lowest box score drawn and kept, and the low end of the confidence bar
+START = 0.3  # where the confidence bars of a new collection start
 
 
 class Annotator(Protocol):
@@ -25,33 +29,36 @@ class Annotator(Protocol):
 
 
 def offered(settings, classes):
-    """The annotator picked in these settings (name) and the ones that can find these classes (choices), each with the
-    settings a person may change and their values: the picked one's own, another's defaults."""
+    """The annotator picked in these settings (name) and the ones that can find these classes (choices), by name and
+    label."""
     choices = []
     for name in plugins.choices("annotators"):
         module = plugins.module("annotators", name)
         try:
-            values = module.tuned(settings if name == settings["name"] else module.defaults(classes))
+            if name != settings["name"]:
+                module.defaults(classes)
         except ValueError:  # not trained on these classes
             continue
-        choices.append({"name": name, "label": module.LABEL, "tunable": module.TUNABLE, "values": values})
+        choices.append({"name": name, "label": module.LABEL})
     return {"name": settings["name"], "choices": choices}
 
 
+def threshold(settings):
+    """The score the collection's confidence bars start at."""
+    return max(settings.get("threshold", START), LOWEST)
+
+
 def described(settings):
-    """The annotator these settings pick, in words: its label, its model, and each value a person may change."""
+    """The annotator these settings pick, in words: its label, its model, and where the confidence bars start."""
     module = plugins.module("annotators", settings["name"])
-    values = [f"{module.TUNABLE[k]['label'].lower()} {v}" for k, v in module.tuned(settings).items()]
     model = settings.get("model", "").split("/")[-1]
-    return ", ".join(x for x in (module.LABEL, model, *values) if x)
+    return ", ".join(x for x in (module.LABEL, model, f"confidence from {threshold(settings):g}") if x)
 
 
-def switched(settings, classes, name, values):
-    """The annotator settings with annotator name and these tunable values; another annotator starts from its defaults
-    for the classes, keeping the review's confidence."""
-    module = plugins.module("annotators", name)
-    if name == settings["name"] and values == module.tuned(settings):
-        return settings  # as it was, also when its config leaves a value to the default
+def switched(settings, classes, name):
+    """The annotator settings with annotator name: as they are when it is the one picked, else its defaults for the
+    classes, with bars from START (scores of two models do not compare), keeping the review's confidence."""
+    if name == settings["name"]:
+        return settings
     keep = {"confidence": settings["confidence"]} if "confidence" in settings else {}
-    base = settings if settings["name"] == name else {"name": name, **module.defaults(classes), **keep}
-    return module.tune(base, {k: values[k] for k in module.TUNABLE})
+    return {"name": name, **plugins.module("annotators", name).defaults(classes), **keep}

@@ -56,7 +56,7 @@ function onKey(e) {
   // A key press: to an open menu (Shortcuts, collection), else the action bound to it (or 1-9 / Esc).
   if (isOpen()) { panelKey(e); return; }
   if (collectionOpen()) { if (e.key === "Escape") closeCollection(); return; }
-  if (!S.rec || e.target.tagName === "INPUT") return;
+  if (!S.rec || (e.target.tagName === "INPUT" && e.target.id !== "confidence")) return;  // typing; the confidence bar takes only the arrows
   const id = actionFor(e);
   if (id) { e.preventDefault(); ACTIONS[id].run(); }
   else if (/^[1-9]$/.test(e.key) && S.sel >= 0) setLabel(+e.key);

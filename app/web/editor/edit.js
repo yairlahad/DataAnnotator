@@ -1,9 +1,16 @@
 // Changing boxes: draw, move, resize, approve, remove, restore, undo / redo. Every change is saved at once.
 import { $, S, editable } from "../lib/state.js";
+import { hidden, pick, threshold } from "../lib/threshold.js";
 import { save } from "../api/collection.js";
 import { boxAt, byScore, canvas, cursorFor, edgesAt, norm, render, toImg, zoomTo } from "./canvas.js";
 
 const MIN_DRAG = 4;  // a shorter drag is a click, screen pixels
+
+function version() {
+  // The image as undo goes back to it: its boxes and its threshold.
+  S.preview = null;
+  return JSON.stringify({ annotations: S.rec.annotations, threshold: threshold() });
+}
 
 function remember(before) {
   // Keep the version before an edit for undo; a new edit drops what could be redone.
@@ -14,7 +21,7 @@ function remember(before) {
 export function change(fn) {
   // Apply an edit, keeping the previous version for undo, then save; nothing while editing is paused.
   if (!editable()) return;
-  remember(JSON.stringify(S.rec.annotations));
+  remember(version());
   reopen();
   fn();
   return save();
@@ -28,8 +35,10 @@ function reopen() {
 function swap(from, to) {
   // Undo or redo: go to the last version on `from`, keeping the current one on `to`.
   if (!from.length || !editable()) return;
-  to.push(JSON.stringify(S.rec.annotations));
-  S.rec.annotations = JSON.parse(from.pop());
+  to.push(version());
+  const back = JSON.parse(from.pop());
+  S.rec.annotations = back.annotations;
+  if (back.threshold !== threshold()) pick(back.threshold);
   S.sel = -1;
   save();
 }
@@ -43,16 +52,17 @@ export function setStatus(i, status) {
 }
 
 export function restore(i) {
-  // A removed box back in review: a model box is unchecked again, a person's box is back as adjusted.
+  // A removed box back in review: a model box is unchecked again, a person's box, or one the confidence bar would
+  // hide, is back as adjusted.
   const a = S.rec.annotations[i];
-  change(() => { a.status = a.made_by.startsWith("human") ? "edited" : "auto"; });
+  change(() => { a.status = a.made_by.startsWith("human") || a.score < threshold() ? "edited" : "auto"; });
 }
 
 export function complete() {
-  // Finish the image: approve the boxes still unchecked or adjusted and mark it done (who adjusted a box stays on it).
+  // Finish the image: approve the shown boxes still unchecked or adjusted and mark it done (who adjusted a box stays on it).
   // Stays on it; moving on is up to you.
   change(() => {
-    S.rec.annotations.forEach(a => { if (a.status === "auto" || a.status === "edited") a.status = "accepted"; });
+    S.rec.annotations.forEach(a => { if ((a.status === "auto" && !hidden(a)) || a.status === "edited") a.status = "accepted"; });
     S.rec.status = "done";
   });
 }
@@ -105,7 +115,7 @@ function onDown(e) {
   S.sel = i;
   if (!editable()) { S.drag = pan; render(); return; }  // paused: select to look, not move
   S.drag = { mode: edges ? "resize" : "move", edges, ...at, ix, iy,
-             start: { ...S.rec.annotations[i].shape }, before: JSON.stringify(S.rec.annotations) };
+             start: { ...S.rec.annotations[i].shape }, before: version() };
   render();
 }
 

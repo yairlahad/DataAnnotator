@@ -82,7 +82,7 @@ function filled() {
   const { name, description } = form().elements;
   const rate = form().media.value === "video" && form().per_second.value;
   return { name: name.value, description: description.value, sources: places($("sources")), ...(rate ? { per_second: +rate } : {}),
-    filters: filtersOn(form()), ...annotatorPicked($("formAnnotator")) };
+    filters: filtersOn(form()), annotator: annotatorPicked($("formAnnotator")) };
 }
 
 async function send() {

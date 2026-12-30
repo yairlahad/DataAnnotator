@@ -79,11 +79,11 @@ def create_app(configs, user):
     @app.post("/api/collections")
     def new_collection(body: dict):
         """A new collection from the New collection form (name, sources, media, task, fruit, per_second for a video,
-        filters on or off, an optional description, its annotator and that one's values); its images are then fetched, filtered and annotated in the background."""
+        filters on or off, an optional description, its annotator); its images are then fetched, filtered and annotated in the background."""
         with answered():
             path = backend.create(body["name"].strip(), body["sources"], body["media"], body["task"],
                                   body["fruit"], body.get("per_second"), body.get("filters"),
-                                  body.get("description", "").strip(), body.get("annotator"), body.get("values"))
+                                  body.get("description", "").strip(), body.get("annotator"))
         jobs.start(path.stem, NEW_STEPS, path)
         return {"created": path.stem}
 
@@ -96,7 +96,7 @@ def create_app(configs, user):
     @app.patch("/api/collections/{name}")
     def edit_collection(name: str, body: dict):
         """Change any of the collection's name (only before its first export), description, sources (those it has, then
-        new ones), a video's per_second, filters on or off, annotator with its values. What the change needs then runs in
+        new ones), a video's per_second, filters on or off, annotator. What the change needs then runs in
         the background; images already done keep their review."""
         writable(name)
         with answered():
@@ -176,10 +176,10 @@ def create_app(configs, user):
 
     @app.put("/api/collections/{name}/images/{image_id}")
     def save(name: str, image_id: str, body: dict):
-        """Save a human's version of the image's annotations and state."""
+        """Save a human's version of the image's annotations, state and threshold (its confidence bar)."""
         writable(name)
         with answered():
-            return backend.save_image(name, image_id, body["annotations"], body["status"])
+            return backend.save_image(name, image_id, body["annotations"], body["status"], body.get("threshold"))
 
     @app.delete("/api/collections/{name}/images/{image_id}")
     def delete(name: str, image_id: str):
