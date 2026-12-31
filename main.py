@@ -57,6 +57,8 @@ def arguments():
     p.add_argument("--again", choices=AGAIN, help="export only, for a collection already exported: replacing it")
     p.add_argument("--skip-existing", action="store_true", help="export only: leave out images already in the "
                                                                 "training data instead of stopping")
+    p.add_argument("--only-done", action="store_true", help="export only: leave out images still in review instead "
+                                                            "of stopping")
     p.add_argument("--part", choices=config.PARTS, help="export only, the first time: pool (trained on) or test "
                                                        "(only for scoring models); kept from then on")
     args = p.parse_args()

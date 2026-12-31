@@ -13,7 +13,8 @@ const FILTERS = ["active", "todo", "done", "deleted"];
 const STATUS_ORDER = { new: 0, editing: 1, done: 2, deleted: 3 };
 const live = q => q.status !== "deleted";
 const SORT_KEYS = {  // table column -> the value it sorts by
-  name: q => q.name, boxes: q => q.boxes, doubt: q => q.doubt, status: q => STATUS_ORDER[q.state], reason: q => q.reason || "",
+  name: q => q.name, at: q => `${q.recording} ${(q.at ?? 0).toFixed(1).padStart(9, "0")}`,  // one recording after the other
+  boxes: q => q.boxes, doubt: q => q.doubt, status: q => STATUS_ORDER[q.state], reason: q => q.reason || "",
 };
 
 export function shownImages() {
@@ -59,6 +60,13 @@ export function doubtCell(d) {
   return `<span class="meter"><i style="width:${v}%;background:${c}"></i><b>${v}</b></span>`;
 }
 
+function timeCell(q) {
+  // When in its video the frame is, as minutes:seconds.
+  if (q.at === undefined) return "";
+  const s = Math.floor(q.at);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 function statusCell(q) {
   // Where the image stands, or Restore for a deleted one.
   return q.state === "deleted" ? `<button class="secondary tiny edit" data-action="restore" data-id="${q.id}" title="Back in review">Restore</button>`
@@ -66,17 +74,17 @@ function statusCell(q) {
 }
 
 export function renderImages() {
-  // The filter buttons with their counts, and the image table: name, boxes, doubt 0-100 (why, under Deleted), status.
+  // The filter buttons with their counts, and the image table: name, time in the video (a video collection), boxes, doubt 0-100 (why, under Deleted), status.
   S.sameParts = sameParts(S.queue.map(q => q.name));
   const all = S.queue.filter(inRecording), kept = all.filter(live), done = kept.filter(q => q.status === "done").length;
   const n = { active: kept.length, todo: kept.length - done, done, deleted: all.length - kept.length };
   renderRecordings();
   $("filters").innerHTML = FILTERS.map(f => `<button class="${S.filter === f ? "on" : ""}" data-action="filter" data-f="${f}">
     ${f[0].toUpperCase() + f.slice(1)} <span>${n[f]}</span></button>`).join("");
-  const deleted = S.filter === "deleted", shown = shownImages();
-  const head = [header("name", "Name"), header("boxes", "Boxes"),
+  const deleted = S.filter === "deleted", shown = shownImages(), timed = S.queue.some(q => q.at !== undefined);
+  const head = [header("name", "Name"), ...(timed ? [header("at", "Time")] : []), header("boxes", "Boxes"),
     deleted ? header("reason", "Reason", TIPS.reason) : header("doubt", "Doubt", TIPS.doubt), header("status", "Status", TIPS.status)];
-  const rows = shown.map(q => [`<span title="${esc(stem(q.name))}">${esc(shortName(q.name))}</span>`, q.boxes,
+  const rows = shown.map(q => [`<span title="${esc(stem(q.name))}">${esc(shortName(q.name))}</span>`, ...(timed ? [timeCell(q)] : []), q.boxes,
     deleted ? reasonCell(q) : doubtCell(q.doubt), statusCell(q)]);
   $("images").innerHTML = table(head, rows,
     (r, i) => `class="img ${S.rec && shown[i].id === S.rec.id ? "cur" : ""}" data-action="open" data-id="${shown[i].id}"`);

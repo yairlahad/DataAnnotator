@@ -7,6 +7,7 @@ from pathlib import Path
 from core.schema import from_dict, to_dict
 
 
+PAST_EXPORTS = "past_exports.jsonl"  # exports since deleted from the training data
 EXPORT_LOG = "exports.jsonl"  # one line per export; not *.json, so it is never read as a record
 RECORDINGS = "recordings"  # folder of <recording>.json, each recording's description (fetch writes them)
 
@@ -84,6 +85,13 @@ class LocalWorkspace:
         """Every export noted, oldest first."""
         log = self.path / EXPORT_LOG
         return [json.loads(line) for line in log.read_text().splitlines() if line] if log.exists() else []
+
+    def forget_exports(self):
+        """Count as not exported: the exports noted move to the past ones."""
+        log = self.path / EXPORT_LOG
+        with open(self.path / PAST_EXPORTS, "a") as f:
+            f.write(log.read_text())
+        log.unlink()
 
     def has(self, image_id):
         """True when the image is already in the collection."""

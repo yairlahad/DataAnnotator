@@ -41,5 +41,8 @@ class Collection(Protocol):
     def exports(self):
         """The collection's exports noted so far, oldest first."""
 
+    def forget_exports(self):
+        """Count as not exported again (its export was deleted), the old exports kept apart."""
+
     def drop(self):
         """Remove the whole collection's work (the images themselves stay where they are)."""

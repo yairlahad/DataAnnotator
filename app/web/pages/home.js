@@ -26,6 +26,13 @@ async function load() {
   if (shown.some(p => p.job && p.job.running)) polling = setTimeout(load, POLL_MS);
 }
 
+async function checkExports() {
+  // Collections whose export was deleted from the training data are no longer exported: asked once the list is shown,
+  // since the share may be slow. Out of reach, nothing changes.
+  const { forgotten } = await request("/exports/check", { method: "POST" }).catch(() => ({ forgotten: [] }));
+  if (forgotten.length) load();
+}
+
 const find = name => shown.find(p => p.name === name);
 
 async function drop(name) {
@@ -49,9 +56,10 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeOpen();
 actions($("collectionList"), {
   open: el => { location.href = `/?collection=${encodeURIComponent(el.dataset.name)}`; },
   menu: el => { if (!el.closest("tr.running")) openCollectionMenu(el.dataset.name); },
-  exports: el => { const p = find(el.dataset.name); exporter(p.name, load).start(p, p.done); },
+  exports: el => { const p = find(el.dataset.name); exporter(p.name, load).start(p, p.done, p.images - p.done); },
   edit: el => openEdit(el.dataset.name),
   details: el => details(el.dataset.name),
 });
 await load();
+checkExports();
 if (location.hash === "#new") openNew();  // a link straight to the form

@@ -12,7 +12,7 @@ company's folder layout.
 2. **Filter**: leave out frames not worth labelling, such as blurry or near-identical ones.
 3. **Annotate**: a model (Grounding DINO today) draws boxes from a text prompt such as "orange".
 4. **Review**: in the browser, people verify and correct the model's boxes ([app/README.md](app/README.md)).
-5. **Export**: once every image is complete, the images and approved boxes (YOLO) go into the company's training data.
+5. **Export**: once every image is complete (or only the done ones, if you choose so), the images and approved boxes go into the company's shared data store.
 
 Each step's work is saved in the collection, so steps can be re-run, and people can stop and continue at any time.
 

@@ -29,7 +29,8 @@ anything the model missed. Completing an image approves every box not removed.
 
 <p align="center"><a href="docs/review.jpg"><img src="docs/review.jpg" alt="An image in review: unchecked (grey), adjusted (orange), approved (green) and removed (red, dashed) boxes" width="760"></a></p>
 
-When all images are completed, the collection can be exported.
+When all images are completed, the collection can be exported. To export earlier, switch on **Export only approved frames** in
+the Export window: images still in review stay out until you export again.
 
 ## Getting started
 

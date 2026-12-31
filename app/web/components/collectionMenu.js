@@ -33,12 +33,14 @@ function recordingsTabs(recordings, exported) {
   // One tab per recording (drone / flight / segment), each opening a table of what that recording is, as its
   // recording.json on the share: its folder in the export (exported or not yet), its link, where its images are read from, where and when, camera,
   // length, flight zone and tags.
+  // It opens on the recording picked on the review page, else the first.
+  const first = Math.max(0, recordings.findIndex(r => r.recording === S.recording));
   const known = x => x !== null && x !== undefined && x !== "";
   const label = r => [r.drone, r.flight, r.segment].every(known) ? `${r.drone} / ${r.flight} / ${r.segment}` : "Images";
   const tabs = recordings.length > MAX_TABS
-    ? `<select class="recordingPick">${recordings.map((r, i) => `<option value="${i}">${esc(label(r))}</option>`).join("")}</select>`
+    ? `<select class="recordingPick">${recordings.map((r, i) => `<option value="${i}"${i === first ? " selected" : ""}>${esc(label(r))}</option>`).join("")}</select>`
     : recordings.map((r, i) =>
-        `<button class="tab${i ? "" : " on"}" data-action="tab" data-tab="${i}">${esc(label(r))}</button>`).join("");
+        `<button class="tab${i === first ? " on" : ""}" data-action="tab" data-tab="${i}">${esc(label(r))}</button>`).join("");
   const panels = recordings.map((r, i) => {
     const rows = [
       ["Export folder", esc(r.recording) + (exported ? "" : ` <span class="sub">(not exported yet)</span>`)],
@@ -56,7 +58,7 @@ function recordingsTabs(recordings, exported) {
         (r.flight_zone.others.length ? ` (others: ${r.flight_zone.others.join(", ")})` : ""))],
       ["Tags", (r.tags || []).map(t => `${esc((t.at || "").slice(11, 19))} ${esc(t.reason)}`.trim()).join("<br>")],
     ].filter(([, v]) => known(v) && v !== false);
-    return `<div class="panel${i ? "" : " on"}" data-panel="${i}">${table(null, rows)}</div>`;
+    return `<div class="panel${i === first ? " on" : ""}" data-panel="${i}">${table(null, rows)}</div>`;
   }).join("");
   return `<div class="tabs">${tabs}</div><div class="panels">${panels}</div>`;
 }

@@ -30,7 +30,7 @@ from datetime import datetime
 from pathlib import Path
 
 from core import config, duplicates, meta as image_meta, plugins, share
-from core.review import unfinished
+from core.review import FINISHED, unfinished
 
 COLLECTION_FILE, RECORDINGS_FILE = "collection.json", "recordings.csv"
 RECORDING_FILE, FRAMES_FILE = image_meta.RECORDING_FILE, "frames.csv"
@@ -68,10 +68,17 @@ def changed_since(records, last):
     return any(a.changed_at and datetime.fromisoformat(a.changed_at) > at for r in records for a in r.annotations)
 
 
+def going_out(records, only_done=False):
+    """The images an export takes: all of them, or with only_done those finished, leaving out the ones in review."""
+    return [r for r in records if r.status in FINISHED] if only_done else list(records)
+
+
 def problem(records, out, again=None):
     """Why the collection cannot be exported to out now, in words for a person, or "" when it can."""
     if left := unfinished(records):
-        return f"{len(left)} images are not done yet: complete them first."
+        return f"{len(left)} images are not done yet: complete them first, or export only the done ones."
+    if not any(r.status == "done" for r in records):
+        return "No image is done yet."
     if is_exported(out) and again not in AGAIN:
         return f"It is already exported to {share.where(out)}; export it again replacing that one."
     return share.unreachable(out)
@@ -86,12 +93,14 @@ def side(cfg, part=None):
     return part
 
 
-def export(cfg, again=None, skip_existing=False, part=None):
+def export(cfg, again=None, skip_existing=False, part=None, only_done=False):
     """The finished collection into its export folder, noted in the collection; a first export fixes its side (part:
     pool or test) in its config. Images already in the training data stop it (duplicates.Clash, saying which and
-    where), unless skip_existing: then they are left out of the export."""
+    where), unless skip_existing: then they are left out of the export. only_done: images still in review are left out
+    too, instead of stopping it."""
     e, store = cfg["export"], config.store(cfg)
-    records, described = list(store.records()), store.recordings()
+    everything, described = list(store.records()), store.recordings()
+    records = going_out(everything, only_done)
     part = side(cfg, part)
     out = latest(config.export_folder(e["out"], part), store.exports())
     if why := problem(records, out, again):
@@ -106,8 +115,9 @@ def export(cfg, again=None, skip_existing=False, part=None):
     if not e.get("part"):
         config.set_part(cfg["_file"], part)
     store.log_export({"at": datetime.now().isoformat(timespec="minutes"), "by": getpass.getuser(),
-                      "how": again or "first", "to": str(out), "state": fingerprint(records),
-                      **({"left_out": len(found)} if found else {})})
+                      "how": again or "first", "to": str(out), "state": fingerprint(everything),
+                      **({"left_out": len(found)} if found else {}),
+                      **({"not_done": len(everything) - len(records)} if only_done else {})})
     print(f"exported to {share.where(out)}" + (f", {len(found)} images already in the training data left out" if found else ""),
           flush=True)
 

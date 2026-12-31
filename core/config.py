@@ -132,6 +132,15 @@ def set_part(path, part):
     Path(path).write_text(yaml.safe_dump(cfg, sort_keys=False))
 
 
+def clear_part(path):
+    """Undo set_part: the collection's next export picks its side again."""
+    cfg = yaml.safe_load(Path(path).read_text())
+    out, part = Path(cfg["export"]["out"]), cfg["export"].pop("part", None)
+    if part and out.parent.name == part:
+        cfg["export"]["out"] = str(out.parent.with_name(PART) / out.name)
+    Path(path).write_text(yaml.safe_dump(cfg, sort_keys=False))
+
+
 def set_prepare(folder, name, per_second=None, filters=None):
     """Change how a collection's images are prepared: a video's frame rate per second (replacing an older
     every-Nth-frame setting; ValueError for a collection of images), and its image filters on or off. Returns the

@@ -8,7 +8,7 @@ import os
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from core import annotate, annotators, config, export, meta as image_meta, review, share
+from core import annotate, annotators, config, export, meta as image_meta, review, share, unexported
 from core.rename import rename
 from dataio.sources import minio
 from core.filter import FILTERS
@@ -58,10 +58,12 @@ def images_in(cfg, records):
 
 
 def row(cfg, record):
-    """One line of the image table: name, recording (its folder in the export), shown box count, doubt, review state, and why
-    when deleted."""
+    """One line of the image table: name, recording (its folder in the export), a video frame's time in its
+    video (at, in seconds), shown box count, doubt, review state, and why when deleted."""
+    src = record.meta.get("source", {})
     start = annotators.threshold(cfg["annotator"])
     return {"id": record.id, "name": Path(record.path).name, "recording": image_meta.recording_id(record.meta, cfg["name"]),
+            **({"at": round(src["frame"] / src["fps"], 1)} if src.get("fps") and "frame" in src else {}),
             "boxes": sum(a.status != "rejected" for a in review.shown(record, start)),
             "doubt": round(review.doubt(record, confidence(cfg), start), 3), "status": record.status, "state": review.state(record),
             **(review.deletion(record) or {})}
@@ -243,17 +245,22 @@ class Backend:
                                      lambda cfg: {**cfg["source"], "path": config.path_of([*kept, *places])})[1]
         return changed or any(not s["images"] for s in known)
 
-    def export_plan(self, name, again=None, skip_existing=False, part=None):
+    def export_plan(self, name, again=None, skip_existing=False, part=None, only_done=False):
         """How to export the collection now: its config file and the step's extra arguments (skip_existing: leave out
-        images already in the training data; part: pool or test, for a collection whose side is not fixed yet);
-        ValueError with the reason when it cannot be exported."""
+        images already in the training data; part: pool or test, for a collection whose side is not fixed yet;
+        only_done: leave out images still in review); ValueError with the reason when it cannot be exported."""
         cfg, store = self.opened(name)
         part = export.side(cfg, part)
         out = export.latest(config.export_folder(cfg["export"]["out"], part), store.exports())
-        if why := export.problem(store.records(), out, again):
+        if why := export.problem(export.going_out(store.records(), only_done), out, again):
             raise ValueError(why)
         return cfg["_file"], (["--again", again] if export.is_exported(out) else []) + (
-            ["--skip-existing"] if skip_existing else []) + ["--part", part]
+            ["--skip-existing"] if skip_existing else []) + (["--only-done"] if only_done else []) + ["--part", part]
+
+    def forget_deleted_exports(self, skip=()):
+        """The collections whose export folder was deleted from the training data, now not exported again; skip: those
+        with a step running."""
+        return [name for name in config.names(self.configs) if name not in skip and unexported.forget(*self.opened(name))]
 
     def complete_all(self, name):
         """Complete every image still in review; how many were."""

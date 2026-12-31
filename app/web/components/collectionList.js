@@ -38,9 +38,9 @@ const shortSource = s => s.startsWith("http") ? "MinIO" : shortPath(s, "");
 const shortSources = ss => ss.length ? shortSource(ss[0]) + (ss.length > 1 ? ` +${ss.length - 1}` : "") : "";  // the first, how many more
 
 function buttons(p) {
-  // A collection's Export (once every image is done) and Edit; none while a step runs.
+  // A collection's Export (once an image is done) and Edit; none while a step runs.
   if (p.job && p.job.running) return "";
-  const left = p.images - p.done, why = !p.images ? "It has no images yet" : left ? `${left.toLocaleString()} images are not done yet` : "";
+  const why = !p.images ? "It has no images yet" : !p.done ? "No image is done yet" : "";
   const button = (action, label, tip, off = "") =>
     `<button class="secondary compact" data-action="${action}" data-name="${esc(p.name)}" title="${tip}" ${off}>${label}</button>`;
   return `<span class="actions">${button("exports", "Export", why || "Copy its images and boxes to the training data", why && "disabled")}` +

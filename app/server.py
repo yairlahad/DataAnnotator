@@ -87,6 +87,12 @@ def create_app(configs, user):
         jobs.start(path.stem, NEW_STEPS, path)
         return {"created": path.stem}
 
+    @app.post("/api/exports/check")
+    def check_exports():
+        """Look on the training data for each export: a collection whose export folder was deleted counts as not
+        exported again. The names of those."""
+        return {"forgotten": backend.forget_deleted_exports(skip={n for n in jobs.jobs if jobs.busy(n)})}
+
     @app.get("/api/collections/{name}/settings")
     def settings(name: str):
         """Everything the Edit form shows of the collection."""
@@ -129,11 +135,13 @@ def create_app(configs, user):
     def export_collection(name: str, body: dict | None = None):
         """Export the finished collection in the background (the same step as make export); an exported one again
         only with body's again: "replace"; body's skip_existing leaves out images already in the training data; body's
-        part (pool or test) is needed by a first export. 400 while an image is still in review."""
+        part (pool or test) is needed by a first export; body's only_done leaves out images still in review, which
+        otherwise give a 400."""
         writable(name)
         body = body or {}
         with answered():
-            cfg_file, args = backend.export_plan(name, body.get("again"), bool(body.get("skip_existing")), body.get("part"))
+            cfg_file, args = backend.export_plan(name, body.get("again"), bool(body.get("skip_existing")), body.get("part"),
+                                                 bool(body.get("only_done")))
         jobs.start(name, ["export"], cfg_file, args)
         return {"collection": name, "job": jobs.state(name)}
 

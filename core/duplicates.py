@@ -108,3 +108,10 @@ def update(out):
     fruit, own = place(out)
     if fruit is not None:
         write(fruit, [r for r in read(fruit) if r["collection"] != own] + collection_rows(Path(out), own))
+
+
+def forget(out):
+    """The fruit folder's index without the collection of an export folder that was deleted."""
+    fruit, own = place(out)
+    if fruit is not None and (fruit / INDEX).is_file():
+        write(fruit, [r for r in read(fruit) if r["collection"] != own])
