@@ -13,13 +13,14 @@ import { filters, filtersOn, picking, radios, setFilters, setRadio } from "./fie
 const MODAL = "formModal";
 const form = () => $("collectionForm");
 const url = name => `/collections/${encodeURIComponent(name)}`;
-let annotators = {};  // fruit -> the annotators that can find it
+let annotators = {}, withBoxes = {};  // fruit -> the annotators that can find it, for raw images and for annotated ones
 let edited = null;  // the settings of the collection being edited, null for a new one
 
-const offer = () => showAnnotators($("formAnnotator"), annotators[form().fruit.value]);  // those of the fruit picked
+const offer = () => showAnnotators($("formAnnotator"),  // those of the fruit and media picked
+  (form().media.value === "annotated" ? withBoxes : annotators)[form().fruit.value]);
 const videoFields = () => show($("videoOnly"), form().media.value === "video");
 
-export function fillForm({ tasks, fruits, annotators: byFruit }) {
+export function fillForm({ tasks, fruits, annotators: byFruit, annotators_with_boxes: byFruitWithBoxes }) {
   // The form's choices, once the server has said what they are.
   if ($("kinds").innerHTML) return;
   $("kinds").innerHTML = radios("Media", "media", ["video", "images", ["annotated", "Annotated"]], "video") +
@@ -27,6 +28,7 @@ export function fillForm({ tasks, fruits, annotators: byFruit }) {
   $("videoOnly").innerHTML = `<fieldset><legend>Frames</legend><div class="row">${picking()}</div></fieldset>`;
   $("formFilters").innerHTML = filters();
   annotators = byFruit;
+  withBoxes = byFruitWithBoxes;
 }
 
 function prepare(settings) {
@@ -107,7 +109,7 @@ export function bindForm({ saved, drop }) {
   bindRows($("sources"), $("addSource"), $("formError"));
   form().addEventListener("change", e => {
     videoFields();
-    if (e.target.name === "fruit") offer();
+    if (["fruit", "media"].includes(e.target.name)) offer();
   });
   form().onsubmit = async e => {
     e.preventDefault();

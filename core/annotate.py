@@ -11,7 +11,7 @@ import json
 
 from PIL import Image
 
-from core import annotators, config, plugins
+from core import annotators, config
 from core.review import unchecked_model_box
 
 SAME_BOX_IOU = 0.5  # above this overlap, two boxes are the same object
@@ -20,7 +20,7 @@ SAME_BOX_IOU = 0.5  # above this overlap, two boxes are the same object
 def annotate(cfg):
     """The model's boxes on every image still to review that these annotator settings have not drawn on yet."""
     settings, store = annotator_settings(cfg), config.store(cfg)
-    images, boxes = draw_boxes(plugins.create("annotators", settings), store, signature(settings)) if pending(cfg, store) else (0, 0)
+    images, boxes = draw_boxes(annotators.create(settings), store, signature(settings)) if pending(cfg, store) else (0, 0)
     print(f"annotated {images} images, {boxes} boxes added", flush=True)
 
 

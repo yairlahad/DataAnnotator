@@ -148,11 +148,14 @@ class Backend:
 
     def choices(self):
         """What a new collection may be: tasks (name, label, disabled), fruits, frame rates and the default one, image
-        filters (key, label), and per fruit the annotators that can find it (the template's picked)."""
+        filters (key, label), and per fruit the annotators that can find it (the template's picked), for
+        raw images and for annotated ones (their own boxes picked)."""
         picked = config.load(Path(self.configs) / f"{config.TEMPLATE}.yaml")["annotator"]
         return {"tasks": [[t, t, not ok] for t, ok in config.TASKS.items()], "fruits": list(config.FRUITS),
                 "per_second": list(config.PER_SECOND), "default_per_second": config.DEFAULT_PER_SECOND, "filters": list(FILTERS.items()),
-                "annotators": {f: annotators.offered(picked, [label]) for f, label in config.FRUITS.items()}}
+                "annotators": {f: annotators.offered(picked, [label]) for f, label in config.FRUITS.items()},
+                "annotators_with_boxes": {f: annotators.offered({"name": annotators.CURRENT}, [label], with_boxes=True)
+                                          for f, label in config.FRUITS.items()}}
 
     def overview(self, name):
         """One collection's line in the collections list, with its export state."""
@@ -188,8 +191,8 @@ class Backend:
                 "media": config.ANNOTATED if source.get("annotations") else short["media"],
                 "task": next((t for t in config.TASKS if t in Path(cfg["export"]["out"]).parts), ""),
                 "fruit": (source.get("meta") or {}).get("fruit", ""), "per_second": next(iter(short["per_second"]), None),
-                "filters": short["filters"], "annotators": annotators.offered(cfg["annotator"], cfg["classes"]),
-                "exported": bool(store.exports())}
+                "filters": short["filters"], "exported": bool(store.exports()),
+                "annotators": annotators.offered(cfg["annotator"], cfg["classes"], with_boxes=bool(source.get("annotations")))}
 
     def edit(self, name, changes):
         """Change a collection as the Edit form asks (changes: any of name, description, sources, per_second, filters,
